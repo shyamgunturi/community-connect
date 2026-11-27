@@ -133,7 +133,7 @@
   } : null;
 
   // ---------- notifications bell ----------
-  const ICONS = { ticket: '🎟️', referral: '🤝', waitlist_offer: '🎉', flash_sale: '⚡', new_event: '📅', reminder: '⏰', checked_in: '✅' };
+  const ICONS = { ticket: '🎟️', referral: '🤝', waitlist_offer: '🎉', flash_sale: '⚡', new_event: '📅', reminder: '⏰', checked_in: '✅', report: '🛡️', moderation: '🛡️', payout: '💷', event_cancelled: '✕' };
   let bellTimer = null, bellData = { notifications: [], unread: 0 };
   function ago(sqlUtc) {
     const t = new Date(`${String(sqlUtc).replace(' ', 'T')}Z`).getTime();

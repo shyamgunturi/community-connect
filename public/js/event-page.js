@@ -22,6 +22,9 @@
         ${CC.badges(e, 4)}
         <h1>${esc(e.name)}</h1>
         ${e.is_cancelled ? `<div class="cancelled-banner" role="status"><strong>This event has been cancelled</strong>${e.cancel_reason ? `Reason: ${esc(e.cancel_reason)}. ` : ''}Everyone who paid has been refunded automatically.</div>` : ''}
+        ${e.under_review ? `<div class="review-banner" role="status"><strong>${e.is_owner ? '🛡️ Hidden by the Community Connect team' : '🛡️ This event is being reviewed'}</strong>${e.is_owner
+          ? `${e.hidden_reason ? `Reason: ${esc(e.hidden_reason)}. ` : ''}It is not shown to the public and is not taking bookings while it is reviewed. Tickets already sold stay valid.`
+          : 'It is not taking new bookings right now. Tickets already sold stay valid.'}</div>` : ''}
         ${!e.is_past && !e.is_cancelled ? `<div class="countdown-banner${e.early_active || e.flash_active ? ' is-early' : ''}${e.flash_active ? ' is-flash' : ''}">
           ${e.flash_active ? `<div class="cd-block cd-flash"><span class="cd-label">⚡ Flash sale — ${e.flash_percent}% off ends in</span><span class="cd-clock" data-countdown="${esc(e.flash_until)}" data-countdown-style="blocks" data-countdown-ended="Flash sale has ended"></span><span class="cd-sub">${money(e.current_price_pence)} instead of ${money(e.price_pence)} — limited time only</span></div>` : ''}
           ${e.early_active ? `<div class="cd-block"><span class="cd-label">⏰ Early-bird price ends in</span><span class="cd-clock" data-countdown="${esc(e.early_until)}" data-countdown-style="blocks" data-countdown-ended="Early bird has ended"></span><span class="cd-sub">Save ${money(e.price_pence - e.early_price_pence)} — ${money(e.early_price_pence)} instead of ${money(e.price_pence)}${e.early_left != null ? ` · only ${e.early_left} early-bird ${e.early_left === 1 ? 'ticket' : 'tickets'} left` : ''}</span></div>` : ''}
@@ -31,17 +34,19 @@
           <span><b>Community</b><a href="community.html?id=${e.community_id}">${icon(e.community_category)} ${esc(e.community_name)}</a></span>
           <span><b>Date</b>📅 ${esc(formatDate(e.event_date))}</span>
           <span><b>Time</b>◷ ${esc(e.event_time)}</span>
-          <span><b>Venue</b>⌖ ${esc(e.venue)}${e.community_town ? ', ' + esc(e.community_town) : ''}</span>
+          <span><b>Venue</b>⌖ ${esc(e.venue)}${e.community_town && !String(e.venue).toLowerCase().includes(e.community_town.toLowerCase()) ? ', ' + esc(e.community_town) : ''}</span>
           <span><b>Ticket</b>🎟 ${!e.price_pence ? 'Free' : e.current_price_pence < e.price_pence ? `<s class="was">${money(e.price_pence)}</s> <strong class="now-price">${money(e.current_price_pence)}</strong> ${CC.ticketLabel(e.ticket_type_now).toLowerCase()}` : money(e.price_pence)}</span>
           <span><b>${e.is_past ? 'Registered' : 'Places'}</b>👥 ${e.capacity && !e.is_past ? (e.is_full ? `Full — ${e.capacity} booked` : `${e.spots_left} of ${e.capacity} left`) : `${plural(e.registration_count, 'person', 'people')} registered`}</span>
           ${e.avg_rating ? `<span><b>Rating</b>★ ${e.avg_rating} <small>(${plural(e.rating_count, 'review')})</small></span>` : ''}
         </div>
         ${e.is_owner ? `<div class="owner-strip"><span><b>${e.registration_count}</b> registered</span>${e.has_started ? `<span><b>${e.attended_count}</b> attended</span>` : ''}<span><b>${money(e.revenue_pence)}</b> ticket revenue</span>${e.early_price_pence != null ? `<span><b>${e.early_sold}</b> early-bird sold</span>` : ''}${e.checkin_open ? `<span><b>${e.attended_count ?? 0}</b> checked in</span>` : ''}${e.waitlist_count ? `<span><b>${e.waitlist_count}</b> on waitlist</span>` : ''}<a href="checkin.html?event=${e.id}">📷 Scan tickets</a><a href="index.html#organizer">Organizer dashboard →</a></div>` : ''}
-        ${!e.is_past && !e.is_cancelled ? `<p><a class="outline-btn calendar-btn" href="/api/events/${e.id}/calendar.ics" download>📅 Add to calendar</a></p>
+        ${!e.is_past && !e.is_cancelled && !e.under_review ? `<div class="event-tools">${CC.calendarMenu(e)}</div>
         ${CC.shareBar(`${location.origin}/event.html?id=${e.id}`, `Join me at ${e.name} — ${formatDate(e.event_date)} ${e.event_time} on Community Connect`)}` : ''}
         ${refCode && !e.is_past && e.price_pence && !e.registered ? '<p class="ref-banner">🤝 A friend invited you — you get <strong>10% off</strong> your ticket. The discount is applied at checkout.</p>' : ''}
         <section class="detail-section"><h2>About this event</h2><p class="detail-description">${esc(e.description || 'More information about this event will be shared by the organizer.')}</p></section>
+        ${!e.is_owner && CC.user?.role !== 'admin' ? '<p class="report-line"><button type="button" class="text-btn report-link" id="reportEvent">⚑ Report this event</button></p>' : ''}
       </div>`;
+    $('reportEvent')?.addEventListener('click', () => CC.user ? CC.openReport(e) : Detail.auth.show('login', 'Log in to report this event to the Community Connect team.'));
     document.title = `${e.name} | Community Connect`;
   }
 
@@ -68,6 +73,8 @@
       $('startRegister').onclick = () => Detail.auth.show('register');
       return;
     }
+    if (u.role === 'admin') return setAccess('PLATFORM ADMIN', e.under_review ? 'This event is hidden' : 'You are viewing as the admin', 'Moderate events, reports and accounts from the admin dashboard.', '<a class="primary-btn" href="admin.html#moderation">Open moderation</a>');
+    if (e.under_review && !e.registered) return setAccess('UNDER REVIEW', 'Bookings are paused', 'This event is being reviewed by the Community Connect team, so it is not taking bookings right now.', `<a class="outline-btn" href="index.html#events">See other events</a>`);
     if (u.role === 'organizer') return setAccess('ORGANIZER ACCOUNT', 'Event registration is for participants', 'You are signed in as an organizer. Log out and use a participant account to register for events.', '<a class="outline-btn" href="index.html#organizer">Organizer dashboard</a>');
     if (!e.is_member) {
       setAccess('STEP 1 OF 2', `Join ${e.community_name}`, 'Events are run by communities. Join this community first, then register for the event.', `<button class="primary-btn" type="button" id="joinThenRegister">Join ${esc(e.community_name)}</button><a class="outline-btn" href="community.html?id=${e.community_id}">Read its story</a>`);
@@ -110,7 +117,7 @@
     const paid = t && t.payment_status === 'paid';
     setAccess('YOU\'RE GOING', t && t.checked_in ? '✓ You are checked in — enjoy!' : paid ? '✓ You have a ticket' : '✓ You are registered',
       paid ? `${ticketLabel(t.ticket_type)} ticket · ${money(t.amount_pence)} paid. Show the QR code below at the door. For refunds, contact the organizer.` : 'Your place is saved. Show the QR code below at the door to check in.',
-      `<a class="primary-btn" href="index.html#dashboard">View my events</a><a class="outline-btn" href="/api/events/${e.id}/calendar.ics" download>📅 Add to calendar</a>${paid ? '' : '<button class="outline-btn" type="button" id="cancelRegistration">Cancel registration</button>'}`);
+      `<a class="primary-btn" href="index.html#dashboard">View my events</a>${CC.calendarMenu(e)}${paid ? '' : '<button class="outline-btn" type="button" id="cancelRegistration">Cancel registration</button>'}`);
     $('cancelRegistration')?.addEventListener('click', cancel);
     const tk = CC.ticketFromEvent(e);
     if (tk) {

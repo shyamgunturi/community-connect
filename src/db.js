@@ -217,6 +217,40 @@ const migrations = [
       CREATE INDEX IF NOT EXISTS idx_payouts_organizer ON payouts(organizer_id, status);
       CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google ON users(google_sub);
     `);
+  },
+  // 7 — moderation: suspended accounts, events hidden by the admin, reports from users, and a log of admin actions
+  db => {
+    addColumn(db, 'users', 'suspended_at', 'TEXT');
+    addColumn(db, 'users', 'suspended_reason', 'TEXT');
+    addColumn(db, 'events', 'hidden_at', 'TEXT');
+    addColumn(db, 'events', 'hidden_reason', 'TEXT');
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS reports(
+        id INTEGER PRIMARY KEY,
+        reporter_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        reason TEXT NOT NULL CHECK(reason IN('spam','misleading','inappropriate','scam','safety','other')),
+        details TEXT DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'open' CHECK(status IN('open','actioned','dismissed')),
+        outcome TEXT,
+        admin_note TEXT,
+        created_at TEXT NOT NULL,
+        resolved_at TEXT
+      );
+      CREATE TABLE IF NOT EXISTS moderation_log(
+        id INTEGER PRIMARY KEY,
+        admin_id INTEGER NOT NULL,
+        action TEXT NOT NULL,
+        target_type TEXT NOT NULL CHECK(target_type IN('user','event','report')),
+        target_id INTEGER NOT NULL,
+        target_label TEXT DEFAULT '',
+        reason TEXT DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status, created_at);
+      CREATE INDEX IF NOT EXISTS idx_reports_event ON reports(event_id);
+      CREATE INDEX IF NOT EXISTS idx_modlog_created ON moderation_log(created_at);
+    `);
   }
 ];
 
@@ -567,11 +601,23 @@ function ensureDemoContent(db, owner, feePercent) {
   }
 }
 
+/** Two open reports for the admin's moderation queue, so the demo has something to review. Added once. */
+function ensureDemoReports(db, ownerId) {
+  if (db.prepare('SELECT 1 FROM reports LIMIT 1').get()) return;
+  const reporters = db.prepare("SELECT id FROM users WHERE role = 'participant' AND email LIKE '%@demo.communityconnect.local' ORDER BY id LIMIT 2").all();
+  const ev = db.prepare(`SELECT e.id FROM events e JOIN communities c ON c.id = e.community_id
+    WHERE c.owner_id != ? AND e.status = 'published' AND e.hidden_at IS NULL AND e.event_date > ? ORDER BY e.event_date, e.id LIMIT 1`).get(ownerId, isoDate(2));
+  if (!ev || reporters.length < 2) return;
+  const add = db.prepare("INSERT INTO reports(reporter_id, event_id, reason, details, status, created_at) VALUES(?, ?, ?, ?, 'open', datetime('now', ?))");
+  add.run(reporters[0].id, ev.id, 'misleading', 'The meeting point in the description does not match the venue on the map, so people may go to the wrong place.', '-5 hours');
+  add.run(reporters[1].id, ev.id, 'other', 'The price went up the day after I looked at it. Please check this is allowed.', '-2 hours');
+}
+
 function refreshDemoExtras(db, feePercent = 10) {
   const owner = db.prepare("SELECT id FROM users WHERE email = 'demo-organizer@communityconnect.local'").get();
   if (!owner) return;
   if (!refreshDemoExtras.done) { refreshDemoExtras.done = new WeakSet(); }
-  if (!refreshDemoExtras.done.has(db)) { ensureDemoContent(db, owner, feePercent); refreshDemoExtras.done.add(db); }
+  if (!refreshDemoExtras.done.has(db)) { ensureDemoContent(db, owner, feePercent); ensureDemoReports(db, owner.id); refreshDemoExtras.done.add(db); }
   const tc = db.prepare("SELECT id FROM communities WHERE name = 'Teesside Tech Collective' AND owner_id = ?").get(owner.id);
   const nowD = new Date();
   const nowLocal = localStamp(nowD);

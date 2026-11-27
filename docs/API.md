@@ -140,3 +140,23 @@ Event objects now also include `badges`, `featured`, `flash_percent`, `flash_unt
 | `POST /api/events/:id/cancel` `{ reason? }` | owner organizer | Cancel an upcoming event: refunds paid tickets, cancels free places, notifies everyone; booking it afterwards returns 410 `EVENT_CANCELLED` |
 
 Organizer analytics adds `earnings: { fee_percent, gross_pence, fee_pence, net_pence, pending_pence, ready_pence, paid_pence, payouts[] }`. Events add `is_cancelled`, `cancel_reason`, `cancelled_at`; `my_ticket.payment_status` can be `refunded` / `cancelled`.
+
+## v7 endpoints
+
+| Method & path | Who | What |
+|---|---|---|
+| `POST /api/events/:id/report` `{ reason, details? }` | logged-in participant or organizer (not the event's owner) | Report an event. `reason`: `spam`, `misleading`, `inappropriate`, `scam`, `safety` or `other` (`details` required for `other`). 201; 409 `ALREADY_REPORTED` while your report is open; 400 for your own event; limited to 10 an hour |
+| `GET /api/events/for-you?limit=6` | participant | `{ personalised, events[] }`: upcoming events picked for you, each with `reasons[]` (e.g. "From Weekend Run Club, which you joined", "Flash sale: 40% off", "3 miles from your usual places") |
+| `GET /api/events/:id/calendar.ics` | anyone | iCalendar file with `DTSTART;TZID=Europe/London`, a VTIMEZONE block, the event page URL and a 2-hour reminder (404 for hidden events) |
+| `GET /api/events/:id/calendar-links` | anyone | `{ google, outlook, ics }` ready-made "add to calendar" links |
+| `GET /api/admin/moderation` | admin | `{ counts, reasons, reports[], hidden_events[], suspended_users[], log[] }` — open reports first |
+| `GET /api/admin/users?q=&role=&status=suspended&limit=` | admin | Search accounts; `{ users[], total }` with tickets, communities and reports against each |
+| `POST /api/admin/users/:id/suspend` `{ reason }` | admin | Suspend an account (reason 3–300 characters; 409 if already suspended) |
+| `POST /api/admin/users/:id/unsuspend` | admin | Restore an account; the person is notified |
+| `POST /api/admin/events/:id/hide` `{ reason }` | admin | Hide an event from the public; the organizer is notified and open reports about it are closed |
+| `POST /api/admin/events/:id/unhide` | admin | Make a hidden event visible again; the organizer is notified |
+| `POST /api/admin/reports/:id/resolve` `{ action, note? }` | admin | `action`: `hide_event`, `suspend_organizer` or `dismiss`. The reporter is notified of the outcome; 409 if already dealt with |
+
+Moderation responses elsewhere: a suspended account gets **403 `ACCOUNT_SUSPENDED`** at login and on every request; booking a hidden event gets **403 `UNDER_REVIEW`**. Events add `under_review` (and, for the owner only, `hidden_reason` / `hidden_at`). `GET /api/admin/overview` adds `summary.open_reports`, `summary.hidden_events` and `summary.suspended_users`.
+
+Static files for the installable app: `/manifest.webmanifest`, `/sw.js`, `/icons/*`, `/tickets.html`, `/offline.html`.

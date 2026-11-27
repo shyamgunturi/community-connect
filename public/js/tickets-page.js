@@ -1,0 +1,75 @@
+/* My tickets: tickets.html — every upcoming QR ticket on one page. Saved on this device so it also works offline. */
+(function () {
+  'use strict';
+  const { api, esc, plural, toast } = CC;
+  const $ = id => document.getElementById(id);
+
+  const whenSaved = iso => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const ticketOf = (e, user) => ({
+    code: e.ticket.code, event_name: e.name, community_name: e.community_name, event_date: e.event_date, event_time: e.event_time,
+    venue: e.venue, holder: user?.name, ticket_number: user ? `CC-${String(e.id).padStart(4, '0')}-${String(user.id).padStart(5, '0')}` : '',
+    ticket_type: e.ticket.type, amount_pence: e.ticket.amount, checked_in: e.ticket.checked_in
+  });
+
+  function render(saved, { offline = false } = {}) {
+    const list = $('ticketsList');
+    if (!saved || !saved.events.length) {
+      $('ticketsStatus').textContent = offline ? 'You are offline and no tickets are saved on this device yet.' : 'No upcoming tickets.';
+      list.innerHTML = `<div class="empty-inline"><strong>${offline ? 'Open this page once with a connection' : 'You have no upcoming tickets'}</strong>
+        <p>${offline ? 'Tickets are saved on your phone the first time you open My tickets online.' : 'Book an event and its QR ticket appears here.'}</p>
+        ${offline ? '' : '<a class="primary-btn" href="index.html#events">Find events</a>'}</div>`;
+      return;
+    }
+    if (offline && saved.user && !CC.user) $('detailAccount').innerHTML = `<span class="account-label">Hi, ${esc(saved.user.name.split(' ')[0])} <small class="role-badge">offline</small></span>`;
+    $('ticketsStatus').innerHTML = offline
+      ? `<span class="offline-pill">● Offline</span> Showing ${plural(saved.events.length, 'ticket')} saved on this device on ${esc(whenSaved(saved.saved_at))}. They still scan at the door.`
+      : `${plural(saved.events.length, 'upcoming ticket')} · <span class="saved-pill">✓ Saved on this device for offline use</span>`;
+    list.innerHTML = saved.events.map((e, i) => `<article class="ticket-entry">
+        ${CC.ticketCard(ticketOf(e, saved.user))}
+        ${e.under_review ? '<p class="review-note">This event is being reviewed by the Community Connect team. Your ticket is still valid.</p>' : ''}
+        <div class="detail-actions"><button class="primary-btn" type="button" data-full="${i}">⛶ Show at the door</button>
+          ${offline ? '' : `${CC.calendarMenu(e)}<a class="outline-btn" href="event.html?id=${e.id}">Event page</a>`}</div>
+      </article>`).join('');
+    list.onclick = ev => {
+      const b = ev.target.closest('[data-full]');
+      if (b) CC.openTicket(ticketOf(saved.events[Number(b.dataset.full)], saved.user));
+    };
+  }
+
+  async function load() {
+    $('refreshTickets').disabled = true;
+    try {
+      if (!CC.token) {
+        $('ticketsStatus').textContent = 'Log in with your participant account to see your tickets.';
+        $('ticketsList').innerHTML = '<div class="empty-inline"><strong>You are not logged in</strong><p>Log in and your QR tickets appear here, ready for the door.</p><a class="primary-btn" href="index.html#login">Log in</a></div>';
+        return;
+      }
+      let user = null;
+      try { user = await CC.loadUser(); }
+      catch (err) { if (err.status === 0) return render(CC.savedTickets(), { offline: true }); throw err; }
+      Detail.renderAccount(load);
+      if (!user) return load();
+      if (user.role !== 'participant') {
+        $('ticketsStatus').textContent = 'Tickets belong to participant accounts.';
+        $('ticketsList').innerHTML = `<div class="empty-inline"><strong>You are logged in as ${user.role === 'organizer' ? 'an organizer' : 'the admin'}</strong><p>Organizers scan tickets on the check-in page.</p>${user.role === 'organizer' ? '<a class="primary-btn" href="checkin.html">📷 Scan tickets</a>' : ''}</div>`;
+        return;
+      }
+      const { events } = await api('/participant/events');
+      CC.saveTickets(events, user);
+      render(CC.savedTickets());
+    } catch (err) {
+      if (err.status === 0) render(CC.savedTickets(), { offline: true });
+      else { $('ticketsStatus').textContent = err.message; toast(err.message, 'error'); }
+    } finally { $('refreshTickets').disabled = false; }
+  }
+
+  // Sign-in lives on the homepage; the header "Log in" button goes there.
+  window.Detail = window.Detail || {};
+  Detail.auth = { show: () => { location.href = 'index.html#login'; } };
+  $('refreshTickets').onclick = load;
+  window.addEventListener('online', load);
+  window.addEventListener('offline', () => render(CC.savedTickets(), { offline: true }));
+  window.addEventListener('cc:session-expired', load);
+  Detail.renderAccount(load);
+  load();
+})();

@@ -1,0 +1,131 @@
+/* Community Connect v7: add-to-calendar menu, report form, under-review banners, installable app,
+   My tickets (offline), "For you" picks and the admin moderation screen. */
+
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+
+/* ---------- add to calendar ---------- */
+.event-tools{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 4px}
+.cal-menu{position:relative;display:inline-block}
+.cal-menu>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;user-select:none}
+.cal-menu>summary::-webkit-details-marker{display:none}
+.cal-menu>summary::after{content:'▾';font-size:10px;opacity:.7}
+.cal-menu[open]>summary{background:#eef6f3}
+.cal-list{position:absolute;left:0;top:calc(100% + 6px);z-index:40;min-width:250px;background:#fff;border:1px solid #dfe9e5;border-radius:12px;box-shadow:0 18px 40px rgba(20,50,45,.16);padding:6px;display:flex;flex-direction:column}
+.cal-list a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;color:#183532;text-decoration:none;font-size:13px;font-weight:700}
+.cal-list a:hover,.cal-list a:focus-visible{background:#eef6f3;outline:none}
+.cal-ico{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;font:800 12px Manrope,sans-serif;color:#fff;flex-shrink:0}
+.cal-g{background:#4285f4}.cal-o{background:#0f6cbd}.cal-a{background:#1f2937}
+.cal-a::before{content:'';width:10px;height:10px;border:2px solid #fff;border-radius:2px;border-top-width:4px}
+
+/* ---------- under review + report ---------- */
+.review-banner{background:#fff7e6;border:1px solid #f1d29a;color:#7a4b00;border-radius:14px;padding:14px 16px;margin:0 0 16px;font-size:14px;line-height:1.5}
+.review-banner strong{display:block;font:800 17px Manrope,sans-serif;margin-bottom:4px}
+.report-line{margin:18px 0 0;border-top:1px solid #edf1ef;padding-top:12px}
+.report-link{color:#7a8a86!important;font-size:12px!important;padding:6px 0!important}
+.report-link:hover{color:#b03a3a!important}
+.cc-modal-card{width:min(100%,520px)}
+.cc-modal .auth-close,.cc-modal-card .detail-actions{display:flex!important}
+.cc-modal .auth-close{display:block!important}
+.cc-modal-title{font:800 22px/1.25 Manrope,sans-serif;margin:4px 0 8px;color:#183532;padding-right:26px}
+.report-form fieldset{border:0;padding:0;margin:14px 0 10px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.report-reason{display:flex;align-items:center;gap:8px;border:1px solid #dfe9e5;border-radius:10px;padding:10px 12px;font-size:13px;font-weight:600;cursor:pointer}
+.report-reason:has(input:checked){border-color:#176b62;background:#eef6f3}
+.report-reason input{accent-color:#176b62}
+.report-details{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:700;color:#344b57;margin-bottom:6px}
+.report-details textarea{border:1px solid #dce7e4;border-radius:9px;padding:10px 12px;font-size:13px;resize:vertical}
+.report-details textarea:focus{outline:none;border-color:#176b62;box-shadow:0 0 0 3px #176b6214}
+.cc-modal .form-message.is-error{color:#b03a3a}
+
+/* ---------- installable app ---------- */
+.install-banner{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:900;width:min(560px,calc(100% - 24px));display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #dfe9e5;border-radius:16px;padding:12px 14px;box-shadow:0 20px 50px rgba(15,40,35,.22)}
+.install-banner img{border-radius:10px;flex-shrink:0}
+.install-banner div{flex:1;min-width:0}
+.install-banner strong{display:block;font-size:14px}
+.install-banner small{display:block;font-size:12px;color:#6c7d79;margin-top:2px}
+.install-banner .primary-btn{padding:10px 14px}
+.app-links{display:flex;gap:16px;align-items:center;margin:0;flex-wrap:wrap}
+.app-links a,.app-links button{font-size:12px!important;font-weight:700;color:#176b62;text-decoration:none;padding:0!important}
+.install-steps{margin:12px 0;padding-left:20px;line-height:1.9;font-size:14px}
+
+/* ---------- offline page + my tickets ---------- */
+.offline-shell{max-width:620px}
+.offline-body{text-align:center}
+.offline-body .detail-actions{justify-content:center}
+.offline-icon{font-size:42px;margin:0 0 6px;text-align:center}
+.tickets-shell{max-width:760px}
+.tickets-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:18px;flex-wrap:wrap}
+.tickets-head h1{font:800 clamp(28px,4vw,38px)/1.1 Manrope,sans-serif;letter-spacing:-1px;margin:6px 0;color:#183532}
+.tickets-list{display:grid;gap:18px}
+.ticket-entry{border:1px solid #e5eae5;border-radius:18px;padding:16px;background:#fff;display:grid;gap:12px}
+.ticket-entry .detail-actions{align-items:flex-start}
+.offline-pill{display:inline-block;background:#fdeeee;color:#8a2424;font-weight:800;border-radius:999px;padding:2px 8px;font-size:11px}
+.saved-pill{display:inline-block;background:#e3f4ea;color:#1d6b43;font-weight:800;border-radius:999px;padding:2px 8px;font-size:11px}
+.review-note{margin:0;background:#fff7e6;color:#7a4b00;border-radius:10px;padding:8px 12px;font-size:12px}
+.tickets-tip{font-size:12px;color:#6c7d79;margin-top:22px}
+
+/* ---------- For you ---------- */
+.for-you{padding-top:56px}
+.section-sub{color:#6c7d79;font-size:14px;margin:8px 0 0}
+.why-chips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 8px}
+.why-chips em{font-style:normal;font-size:10px;font-weight:800;color:#245c50;background:#e9f3ee;border-radius:999px;padding:3px 8px}
+.why-chips em:first-child::before{content:'✦ ';color:#d0662c}
+
+/* ---------- admin: tabs + moderation ---------- */
+.admin-tabs{display:flex;gap:6px;background:#f3f6f4;border-radius:999px;padding:4px;margin:0 0 18px;width:max-content;max-width:100%;overflow:auto}
+.admin-tab{border:0;background:transparent;border-radius:999px;padding:10px 18px;font-weight:800;font-size:13px;color:#4e625d;cursor:pointer;white-space:nowrap}
+.admin-tab.active{background:#fff;color:#183532;box-shadow:0 2px 10px #0000001a}
+.mod-alert{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;background:#fff7e6;border:1px solid #f1d29a;color:#6b4300;border-radius:14px;padding:12px 16px;margin-bottom:16px;font-size:14px}
+.mod-alert .primary-btn{padding:10px 14px}
+.kpi-row-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.kpi.kpi-alert{border-color:#f1d29a;background:#fffaf0}
+.kpi.kpi-alert b{color:#9a5b00}
+.report-list{display:grid;gap:12px}
+.report-card{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(260px,1fr);gap:16px;border:1px solid #e5eae5;border-radius:14px;background:#fff;padding:14px 16px}
+.report-main h5{font:800 16px Manrope,sans-serif;margin:8px 0 4px}
+.report-main h5 a{color:#183532}
+.report-main small{display:block;line-height:1.6}
+.report-main blockquote{margin:8px 0;padding:8px 12px;background:#f6f9f8;border-left:3px solid #c9dcd7;border-radius:0 8px 8px 0;font-size:13px;color:#33504a}
+.reason-pill{display:inline-block;font-size:11px;font-weight:800;border-radius:999px;padding:3px 9px;background:#eef2f6;color:#475569}
+.reason-scam,.reason-safety{background:#fdeeee;color:#8a2424}
+.reason-misleading,.reason-spam{background:#fff4d6;color:#7a5a00}
+.reason-inappropriate{background:#f3e8ff;color:#6b21a8}
+.flag{color:#a33a1a}
+.report-actions{display:flex;flex-direction:column;gap:8px;align-self:center}
+.report-actions input{border:1px solid #dce7e4;border-radius:8px;padding:9px 11px;font-size:12px}
+.report-btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.report-btns .primary-btn,.report-btns .outline-btn{padding:9px 12px;font-size:12px}
+.primary-btn.danger-btn{background:#b03a3a;box-shadow:0 5px 14px #b03a3a2b}
+.primary-btn.danger-btn:hover{background:#8f2c2c}
+button:disabled{opacity:.5;cursor:not-allowed}
+.closed-reports{margin-top:14px}
+.closed-reports summary{cursor:pointer;font-weight:800;font-size:13px;color:#2d7167;padding:6px 0}
+.mod-search{display:flex;gap:8px;margin:4px 0 10px;flex-wrap:wrap}
+.mod-search input,.mod-search select{border:1px solid #dce7e4;border-radius:8px;padding:9px 11px;font-size:12px;background:#fff}
+.mod-search input{flex:1;min-width:160px}
+.st-suspended{background:#fdeeee;color:#8a2424}
+.users-table tr.is-suspended td{background:#fffafa}
+.suspend-row td{background:#fff7f7}
+.suspend-form{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.suspend-form input{flex:1;min-width:200px;border:1px solid #e7c4c4;border-radius:8px;padding:9px 11px;font-size:12px}
+.suspend-form .primary-btn{padding:9px 12px;font-size:12px}
+.mod-log{list-style:none;margin:0;padding:0;display:grid}
+.mod-log li{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:start;padding:9px 2px;border-bottom:1px solid #eef2f0;font-size:13px}
+.mod-log li:last-child{border-bottom:0}
+.mod-log li.muted{display:block}
+.users-table td:last-child{text-align:right;white-space:nowrap}
+.offline-bar{position:sticky;top:0;z-index:30;background:#183532;color:#fff;text-align:center;font-size:13px;font-weight:600;padding:8px 12px}
+.offline-bar a{color:#f1c99a;margin-left:4px}
+.report-details>span{display:block}
+.mod-log time{font-size:11px;color:#7a8a86;white-space:nowrap}
+.log-ico{font-size:16px;text-align:center}
+
+@media (max-width:760px){
+  .report-card{grid-template-columns:1fr}
+  .kpi-row-3{grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .report-form fieldset{grid-template-columns:1fr}
+  .cal-list{position:static;min-width:0;margin-top:6px;box-shadow:none}
+  .install-banner{flex-wrap:wrap}
+  .mod-log li{grid-template-columns:24px 1fr}
+  .mod-log time{grid-column:2}
+}
+@media print{.install-banner,.app-links{display:none!important}}

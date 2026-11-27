@@ -74,6 +74,20 @@ Suggested demo:
 3. **Participant** — *Events* → open your event → *Log in / Register to take part* → create a participant account → **Join** (step 1) → **Register** (step 2). *My dashboard* shows the community and the event.
 4. **Persistence** — stop the server (Ctrl+C), `npm start` again, log in: everything is still there.
 
+## What's new in v7 — moderation, "For you", installable app, add to calendar
+
+| Feature | Where | How it works |
+|---|---|---|
+| **Report an event** | *⚑ Report this event* at the bottom of every event page | Any logged-in participant or organizer can report an event (spam, misleading details, offensive, scam, safety, other). One open report per person per event. Reports go to the admin, not the organizer. |
+| **Admin moderation** | `admin.html` → **🛡️ Moderation** tab (a badge shows open reports; the overview shows an alert) | For each report the admin can **hide the event**, **suspend the organizer** or **dismiss** it. Whoever reported it gets a 🔔 notification with the outcome. The admin can also search accounts, **suspend / restore** anyone, and **make hidden events visible** again. Every action is written to a **moderation log** (who, what, why, when). |
+| **Hidden events & suspended accounts** | Everywhere | A hidden event disappears from all public lists, trending, community pages and calendar export, and stops taking bookings (`UNDER_REVIEW`). The organizer sees why; ticket holders can still open it and their tickets stay valid. A suspended account cannot log in and existing sessions stop working (`ACCOUNT_SUSPENDED`). A suspended organizer's communities and events are hidden until they are restored. |
+| **"For you" picks** | Homepage, for logged-in participants | Upcoming events scored from the communities you joined, the categories you booked before, the distance from the places you usually go, and live deals. Each card says why it was picked. Events you already booked, full events and hidden events are left out. With no history yet, it shows popular events instead. |
+| **Installable app** | Any page → *📲 Install the app* (footer), or the install banner on Android / desktop Chrome | Web app manifest, icons and a service worker. Installs to the home screen and opens full-screen. Pages, styles and scripts are saved after the first visit and load with no signal; API data is never cached by the service worker. |
+| **My tickets (offline)** | `tickets.html` (footer link, app shortcut, homepage "For you" header) | All upcoming QR tickets on one page. They are saved on the device when you open the page or your dashboard, so they open and scan with **no signal at the door**. Logging out removes them from the device. |
+| **Add to calendar** | Event page, your ticket, My tickets | Menu with **Google Calendar**, **Outlook** and an **.ics file** for Apple Calendar and others. Times are UK time (Europe/London, so BST/GMT is right) and the file adds a reminder 2 hours before. |
+
+**Demo:** the starter data includes two open reports about one of Sara Khan's events, so the moderation queue has something to review straight away.
+
 ## What's new in v6 — admin dashboard, commission & payouts
 
 | Feature | Where | How it works |
@@ -174,7 +188,7 @@ SQLite file: `data/community-connect.sqlite`. If an **older** `community-connect
 
 Tables: `users`, `communities`, `memberships` (primary key user+community → no duplicates), `events` (with `price_pence`, `capacity`, `repeated_from`), `event_registrations` (primary key user+event → no duplicates; with `attended`, `checked_in_at`, `amount_pence`), `event_feedback` (one 1–5 rating per person per event), `event_promo_codes` (code, % off, max uses). Registrations also store `ticket_type`, `list_price_pence`, `promo_code`, `payment_status` (free / pending / paid), `payment_ref` and `paid_at`. Foreign keys are enforced with `ON DELETE CASCADE`. Deleting a community removes its events, memberships and registrations, so nothing is left orphaned.
 
-**Migrations** are versioned (`PRAGMA user_version`) and additive only. They never drop tables or rows, and run automatically on start. Migration 2 adds photos, postcode, status, timestamps and indexes; migration 3 adds prices, capacity, attendance, amounts paid and the feedback table; migration 4 adds early-bird pricing, promo codes and payment status; migration 5 adds `ticket_code` (QR), `referral_code`, `referred_by`, `checked_in_by` on registrations, `featured`, `flash_percent`, `flash_until` on events, and two new tables: `event_waitlist` (user, event, waiting/offered) and `notifications` (bell). A database trigger gives every new registration a random ticket code and referral code. Migration 6 adds the `admins` and `payouts` tables, `platform_fee_pence` / `organizer_net_pence` / `fee_percent` / `refunded_at` on registrations, `cancelled_at` / `cancel_reason` on events and `google_sub` on users.
+**Migrations** are versioned (`PRAGMA user_version`) and additive only. They never drop tables or rows, and run automatically on start. Migration 2 adds photos, postcode, status, timestamps and indexes; migration 3 adds prices, capacity, attendance, amounts paid and the feedback table; migration 4 adds early-bird pricing, promo codes and payment status; migration 5 adds `ticket_code` (QR), `referral_code`, `referred_by`, `checked_in_by` on registrations, `featured`, `flash_percent`, `flash_until` on events, and two new tables: `event_waitlist` (user, event, waiting/offered) and `notifications` (bell). A database trigger gives every new registration a random ticket code and referral code. Migration 6 adds the `admins` and `payouts` tables, `platform_fee_pence` / `organizer_net_pence` / `fee_percent` / `refunded_at` on registrations, `cancelled_at` / `cancel_reason` on events and `google_sub` on users. Migration 7 adds `suspended_at` / `suspended_reason` on users, `hidden_at` / `hidden_reason` on events, and two new tables: `reports` (reporter, event, reason, details, status open/actioned/dismissed, outcome, admin note) and `moderation_log` (every admin moderation action).
 
 To inspect the data, use the VS Code extension "SQLite Viewer", or [DB Browser for SQLite](https://sqlitebrowser.org/), and open `data/community-connect.sqlite`. Stop the server first if you want to edit data.
 
@@ -186,7 +200,7 @@ See **[docs/API.md](docs/API.md)** for every endpoint with request and response 
 
 ## 10. Testing
 
-`npm test` runs `test/api.test.js` (49 tests), `test/v5.test.js` (11 tests: QR check-in, referrals, flash sales, featured/trending, waitlist, notifications) and `test/v6.test.js` (7 tests: admin, commission, payouts, cancellation with refunds, Continue with Google, demo data) — **67 in total**.
+`npm test` runs `test/api.test.js` (49 tests), `test/v5.test.js` (11 tests: QR check-in, referrals, flash sales, featured/trending, waitlist, notifications) `test/v6.test.js` (7 tests: admin, commission, payouts, cancellation with refunds, Continue with Google, demo data) and `test/v7.test.js` (10 tests: reports, hiding events, suspending accounts, moderation log, For you, calendar links, installable app files) — **77 in total**. The browser test has **59 steps**.
 
 - `npm test` runs **49 automated API tests**: registration/login, validation, permissions, joining, registration, location search, distance filtering, uploads, restart persistence, cascades, migrations, and damaged-database and geocoder-outage handling.
 - Optional browser test (42 steps across desktop, tablet and mobile, including analytics, run again, attendance, ratings, early bird, promo codes, countdown and checkout):

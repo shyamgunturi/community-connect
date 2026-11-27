@@ -162,9 +162,10 @@
       <a class="event-card-media" href="event.html?id=${e.id}" aria-label="${esc(e.name)}">${photo(img, e.name, 'event-photo')}<span class="date-badge"><b>${esc(day)}</b><small>${esc(month)}</small></span>${e.registered ? '<span class="status-chip">Registered</span>' : ''}${CC.badges(e, 2)}</a>
       <div class="event-card-body">
         <p class="event-community">${icon(e.community_category)} ${esc(e.community_name)}</p>
+        ${e.reasons ? `<p class="why-chips">${e.reasons.map(r => `<em>${esc(r)}</em>`).join('')}</p>` : ''}
         <h4><a href="event.html?id=${e.id}">${esc(e.name)}</a></h4>
         <p class="event-when">📅 ${esc(formatDate(e.event_date))} · ◷ ${esc(e.event_time)}</p>
-        <p class="event-where">⌖ ${esc(e.venue)}${e.community_town ? ', ' + esc(e.community_town) : ''}</p>
+        <p class="event-where">⌖ ${esc(e.venue)}${e.community_town && !String(e.venue).toLowerCase().includes(e.community_town.toLowerCase()) ? ', ' + esc(e.community_town) : ''}</p>
         <p class="event-chips">${e.flash_active ? `<span class="chip chip-flash">⚡ ${money(e.current_price_pence)} <s>${money(e.price_pence)}</s></span><span class="chip chip-timer">⏳ <span data-countdown="${esc(e.flash_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></span>` : e.early_active ? `<span class="chip chip-early">Early bird ${money(e.early_price_pence)} <s>${money(e.price_pence)}</s></span><span class="chip chip-timer">⏳ <span data-countdown="${esc(e.early_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></span>` : `<span class="chip">${priceLabel(e.price_pence)}</span>`}${e.is_full ? '<span class="chip chip-full">Full</span>' : e.spots_left != null && e.spots_left <= 5 ? `<span class="chip chip-low">${e.spots_left} ${e.spots_left === 1 ? 'place' : 'places'} left</span>` : e.capacity ? `<span class="chip">${e.spots_left} places left</span>` : ''}</p>
         <p class="event-desc">${esc(e.description || 'More details will be shared by the organizer.')}</p>
         <a class="join-btn" href="event.html?id=${e.id}">${e.registered ? 'View my registration' : 'View event'}</a>
@@ -194,7 +195,28 @@
   }
   document.querySelectorAll('[data-promo-tab]').forEach(b => { b.onclick = () => { promoTab = b.dataset.promoTab; renderPromo(); }; });
 
+  // "For you" picks for logged-in participants (joined communities, past bookings, distance, live deals)
+  let forYouTicket = 0;
+  async function loadForYou() {
+    const sec = $('forYou');
+    if (!sec) return;
+    const u = CC.user;
+    const ticket = ++forYouTicket;
+    if (!u || u.role !== 'participant') { sec.classList.add('hidden'); return; }
+    try {
+      const d = await api('/events/for-you?limit=3');
+      if (ticket !== forYouTicket) return;
+      sec.classList.toggle('hidden', !d.events.length);
+      $('forYouTitle').textContent = `For you, ${u.name.split(' ')[0]}`;
+      $('forYouSub').textContent = d.personalised ? 'Picked from the communities you joined, events you booked and how close they are.' : 'Popular right now. Join a community or book an event and these picks become personal.';
+      $('forYouGrid').innerHTML = d.events.map(eventCard).join('');
+      CC.countdownNow();
+    } catch { sec.classList.add('hidden'); }
+  }
+  window.addEventListener('cc:session', () => { if (state.view === 'home' || !state.view) loadForYou(); else $('forYou')?.classList.add('hidden'); });
+
   async function loadHomeEvents() {
+    loadForYou();
     loadHomePromo();
     const grid = $('homeEventGrid');
     try {
@@ -413,6 +435,7 @@
           <div class="item-actions"><a class="event-register" href="community.html?id=${c.id}">View</a><button class="text-btn danger-link" type="button" data-leave="${c.id}" data-name="${esc(c.name)}">Leave</button></div></div>`).join('')
         : '<p class="muted">You haven\'t joined a community yet. Open a community story and choose “Join this community”.</p>';
       state.myEvents = events;
+      CC.saveTickets(events, CC.user); // keeps QR tickets on this device for offline use (tickets.html)
       $('registeredEvents').innerHTML = events.length ? events.map(e => `<div class="event-item${e.is_past ? ' is-past' : ''}">
           ${photo(e.image_url || e.community_image_url, e.name, 'event-thumb')}
           <div class="event-copy"><strong>${esc(e.name)}</strong><small>${esc(e.community_name)} · ${esc(formatDate(e.event_date))} · ${esc(e.event_time)} · ${esc(e.venue)}</small>${!e.is_past ? `${e.is_cancelled ? `<small class="past-label">✕ Cancelled by the organizer${e.my_ticket && e.my_ticket.payment_status === 'refunded' ? ` · ${money(e.my_ticket.amount_pence)} refunded` : ''}</small>` : ''}<small class="ok-label${e.is_cancelled ? ' hidden' : ''}">✓ ${e.my_ticket && e.my_ticket.payment_status === 'paid' ? `${CC.ticketLabel(e.my_ticket.ticket_type)} ticket · ${money(e.my_ticket.amount_pence)} paid` : 'Registered'}</small>` : e.attended ? `<small class="ok-label">✓ Attended${e.my_rating ? ' · you rated it ' + '★'.repeat(e.my_rating) : ''}</small>` : '<small class="past-label">This event has finished</small>'}</div>

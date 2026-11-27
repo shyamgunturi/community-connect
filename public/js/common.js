@@ -35,6 +35,12 @@
     if (text) { try { data = JSON.parse(text); } catch { data = { error: 'The server sent an unexpected response.' }; } }
     if (!res.ok) {
       if (res.status === 401 && token) { clearSession(); window.dispatchEvent(new CustomEvent('cc:session-expired')); }
+      // A suspended account is signed out everywhere and told why.
+      if (res.status === 403 && data.code === 'ACCOUNT_SUSPENDED' && token) {
+        clearSession();
+        window.dispatchEvent(new CustomEvent('cc:session-expired', { detail: { suspended: true } }));
+        setTimeout(() => toast(data.error, 'error'), 50);
+      }
       throw new ApiError(data.error || `Request failed (${res.status}).`, res.status, data);
     }
     return data;
@@ -46,7 +52,7 @@
   async function loadUser() {
     if (!token) { currentUser = null; return null; }
     try { currentUser = (await api('/auth/me')).user; }
-    catch (e) { if (e.status === 401) clearSession(); else throw e; currentUser = null; }
+    catch (e) { if (e.status === 401 || e.code === 'ACCOUNT_SUSPENDED') clearSession(); else throw e; currentUser = null; }
     return currentUser;
   }
 

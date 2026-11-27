@@ -44,7 +44,7 @@ function createApp({ db, config }) {
 
   // ---------- helpers ----------
   const q = {
-    userById: db.prepare('SELECT id, name, email, role, created_at FROM users WHERE id = ?'),
+    userById: db.prepare('SELECT id, name, email, role, created_at, suspended_at FROM users WHERE id = ?'),
     userByEmail: db.prepare('SELECT * FROM users WHERE email = ?'),
     insertUser: db.prepare("INSERT INTO users(name, email, password_hash, role, created_at) VALUES(?, ?, ?, ?, datetime('now'))"),
     communityById: db.prepare('SELECT * FROM communities WHERE id = ?'),
@@ -63,6 +63,7 @@ function createApp({ db, config }) {
   const adminById = db.prepare("SELECT id, name, email, 'admin' AS role FROM admins WHERE id = ?");
   const adminByEmail = db.prepare('SELECT * FROM admins WHERE email = ?');
   const adminUser = a => ({ id: -a.id, name: a.name, email: a.email, role: 'admin' });
+  const SUSPENDED_MESSAGE = 'This account has been suspended by the Community Connect team. If you think this is a mistake, contact support.';
 
   function userFromRequest(req) {
     const h = req.headers.authorization || '';
@@ -77,6 +78,7 @@ function createApp({ db, config }) {
     }
     const user = q.userById.get(Number(payload.sub));
     if (!user) throw new HttpError(401, 'This account no longer exists. Please log in again.');
+    if (user.suspended_at) throw new HttpError(403, SUSPENDED_MESSAGE, { code: 'ACCOUNT_SUSPENDED' });
     return publicUser(user);
   }
 
@@ -106,11 +108,15 @@ function createApp({ db, config }) {
   const today = () => v.todayIso();
   const now = () => v.nowTime();
   const UPCOMING = '(e.event_date > ? OR (e.event_date = ? AND e.event_time >= ?))';
+  // Moderation: events hidden by the admin, and everything run by a suspended organizer, are kept out of public lists.
+  const OWNER_ACTIVE = 'NOT EXISTS (SELECT 1 FROM users su WHERE su.id = c.owner_id AND su.suspended_at IS NOT NULL)';
+  const EVENT_VISIBLE = `e.hidden_at IS NULL AND ${OWNER_ACTIVE}`;
 
   const COMMUNITY_SELECT = `
     SELECT c.*, u.name AS organizer_name,
       (SELECT COUNT(*) FROM memberships m WHERE m.community_id = c.id) AS member_count,
-      (SELECT COUNT(*) FROM events e WHERE e.community_id = c.id AND e.status = 'published' AND ${UPCOMING}) AS upcoming_event_count,
+      (SELECT COUNT(*) FROM events e WHERE e.community_id = c.id AND e.status = 'published' AND e.hidden_at IS NULL AND ${UPCOMING}) AS upcoming_event_count,
+      (SELECT su.suspended_at FROM users su WHERE su.id = c.owner_id) AS owner_suspended_at,
       EXISTS(SELECT 1 FROM memberships m WHERE m.community_id = c.id AND m.user_id = ?) AS joined
     FROM communities c JOIN users u ON u.id = c.owner_id`;
 
@@ -134,7 +140,7 @@ function createApp({ db, config }) {
   const EVENT_SELECT = `
     SELECT e.*, c.name AS community_name, c.town AS community_town, c.category AS community_category,
       c.image_url AS community_image_url, c.latitude AS community_latitude, c.longitude AS community_longitude,
-      c.owner_id AS owner_id,
+      c.owner_id AS owner_id, (SELECT su.suspended_at FROM users su WHERE su.id = c.owner_id) AS owner_suspended_at,
       (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id = e.id AND ${BOOKED}) AS registration_count,
       (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id = e.id) AS held_count,
       (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id = e.id AND r.ticket_type = 'early_bird') AS early_sold,
@@ -290,6 +296,8 @@ function createApp({ db, config }) {
       current_price_pence: price.list_price_pence, ticket_type_now: price.ticket_type, has_promo_codes: (e.promo_count || 0) > 0,
       payment_mode: config.payments.mode,
       is_cancelled: e.status === 'cancelled', cancel_reason: e.cancel_reason || '', cancelled_at: e.cancelled_at || null,
+      under_review: !!(e.hidden_at || e.owner_suspended_at),
+      ...(userId != null && e.owner_id === userId && e.hidden_at ? { hidden_reason: e.hidden_reason || '', hidden_at: e.hidden_at } : {}),
       featured: !!e.featured, flash_percent: e.flash_percent ?? null, flash_until: e.flash_until || null, flash_active: flashActive(e),
       waitlist_count: e.waitlist_count || 0,
       my_waitlist: wStatus ? { status: wStatus, position: Number(wPos) || null,
@@ -405,6 +413,7 @@ function createApp({ db, config }) {
     const ok = await bcrypt.compare(String(b.password), row ? row.password_hash : admin ? admin.password_hash : DUMMY_HASH);
     if (admin && ok) { const user = adminUser(admin); return res.json({ user, token: signToken(user) }); }
     if (!row || !ok) throw new HttpError(401, 'Email or password is incorrect.');
+    if (row.suspended_at) throw new HttpError(403, SUSPENDED_MESSAGE, { code: 'ACCOUNT_SUSPENDED' });
     if (b.role && v.ROLES.includes(b.role) && b.role !== row.role) {
       throw new HttpError(403, `This is ${row.role === 'organizer' ? 'an organizer' : 'a participant'} account. Please use a ${b.role} account here.`, { code: 'WRONG_ROLE' });
     }
@@ -449,6 +458,7 @@ function createApp({ db, config }) {
       row = q.userByEmail.get(email);
       created = !!r.changes;
     }
+    if (row.suspended_at) throw new HttpError(403, SUSPENDED_MESSAGE, { code: 'ACCOUNT_SUSPENDED' });
     if (!row.google_sub) db.prepare('UPDATE users SET google_sub = ? WHERE id = ?').run(String(info.sub), row.id);
     const user = publicUser(row);
     res.status(created ? 201 : 200).json({ user, token: signToken(user), created });
@@ -468,7 +478,7 @@ function createApp({ db, config }) {
   // ---------- communities (public discovery) ----------
   app.get('/api/communities', optionalAuth, (req, res) => {
     const uid = req.user?.id;
-    const where = ["c.status = 'published'"];
+    const where = ["c.status = 'published'", OWNER_ACTIVE];
     const params = [];
     const cat = req.query.category;
     if (cat && cat !== 'all') { v.category(cat); where.push('c.category = ?'); params.push(cat); }
@@ -508,9 +518,9 @@ function createApp({ db, config }) {
     const id = v.id(req.params.id, 'community ID');
     const uid = req.user?.id;
     const c = loadCommunity(id, uid);
-    if (c.status !== 'published' && c.owner_id !== uid) throw new HttpError(404, 'Community not found.');
-    const events = db.prepare(`${EVENT_SELECT} WHERE e.community_id = ? AND e.status = 'published' AND ${UPCOMING} ORDER BY e.event_date, e.event_time`)
-      .all(...eventParams(uid), id, today(), today(), now());
+    if ((c.status !== 'published' || c.owner_suspended_at) && c.owner_id !== uid) throw new HttpError(404, 'Community not found.');
+    const events = db.prepare(`${EVENT_SELECT} WHERE e.community_id = ? AND e.status = 'published' AND (e.hidden_at IS NULL OR c.owner_id = ?) AND ${UPCOMING} ORDER BY e.event_date, e.event_time`)
+      .all(...eventParams(uid), id, uid ?? -1, today(), today(), now());
     res.json({ community: shapeCommunity(c, uid), events: events.map(e => shapeEvent(e, uid)) });
   });
 
@@ -579,7 +589,7 @@ function createApp({ db, config }) {
   // ---------- events ----------
   function publicEvents(req, res) {
     const uid = req.user?.id;
-    const where = [`e.status = 'published'`, `c.status = 'published'`, UPCOMING];
+    const where = [`e.status = 'published'`, `c.status = 'published'`, EVENT_VISIBLE, UPCOMING];
     const params = [today(), today(), now()];
     if (req.query.community_id) { where.push('e.community_id = ?'); params.push(v.id(req.query.community_id, 'community ID')); }
     const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 200);
@@ -593,7 +603,7 @@ function createApp({ db, config }) {
   /** Homepage promotion strip: featured events, trending (most booked recently / filling up), and live deals. */
   app.get('/api/events/trending', optionalAuth, (req, res) => {
     const uid = req.user?.id;
-    const rows = db.prepare(`${EVENT_SELECT} WHERE e.status = 'published' AND c.status = 'published' AND ${UPCOMING} ORDER BY e.event_date, e.event_time LIMIT 300`)
+    const rows = db.prepare(`${EVENT_SELECT} WHERE e.status = 'published' AND c.status = 'published' AND ${EVENT_VISIBLE} AND ${UPCOMING} ORDER BY e.event_date, e.event_time LIMIT 300`)
       .all(...eventParams(uid), today(), today(), now()).map(e => ({ raw: e, x: shapeEvent(e, uid) }));
     const score = ({ raw, x }) => (raw.recent_bookings || 0) * 3 + (x.capacity ? (raw.held_count || 0) / x.capacity * 10 : Math.min(raw.held_count || 0, 30) / 3) + (x.badges.includes('selling_fast') ? 5 : 0);
     const pick = list => list.slice(0, 6).map(r => r.x);
@@ -604,11 +614,63 @@ function createApp({ db, config }) {
     });
   });
 
+  /**
+   * "For you": upcoming events picked for a participant from the communities they joined, the kinds of events
+   * they booked before, how close the event is to the places they usually go, and live deals. Events they already
+   * have a ticket for, full events and past events are left out. With no history yet, it falls back to popular events.
+   */
+  app.get('/api/events/for-you', requireAuth, requireRole('participant'), (req, res) => {
+    const uid = req.user.id;
+    const joined = db.prepare(`SELECT c.id, c.category, c.latitude, c.longitude FROM memberships m JOIN communities c ON c.id = m.community_id WHERE m.user_id = ?`).all(uid);
+    const booked = db.prepare(`SELECT c.category, c.latitude, c.longitude FROM event_registrations r JOIN events e ON e.id = r.event_id
+      JOIN communities c ON c.id = e.community_id WHERE r.user_id = ? AND r.payment_status IN ('free', 'paid')`).all(uid);
+    const joinedIds = new Set(joined.map(j => j.id));
+    const likes = new Map();
+    joined.forEach(j => likes.set(j.category, (likes.get(j.category) || 0) + 2));
+    booked.forEach(b => likes.set(b.category, (likes.get(b.category) || 0) + 1));
+    const places = [...joined, ...booked];
+    const home = places.length ? { lat: places.reduce((n, p) => n + p.latitude, 0) / places.length, lon: places.reduce((n, p) => n + p.longitude, 0) / places.length } : null;
+    const limit = Math.min(Math.max(Number(req.query.limit) || 6, 1), 12);
+    const rows = db.prepare(`${EVENT_SELECT} WHERE e.status = 'published' AND c.status = 'published' AND ${EVENT_VISIBLE} AND ${UPCOMING}
+      ORDER BY e.event_date, e.event_time LIMIT 400`).all(...eventParams(uid), today(), today(), now());
+    const soon = v.todayIso(new Date(Date.now() + 14 * 86400e3));
+    const scored = rows.map(raw => {
+      const x = shapeEvent(raw, uid);
+      if (x.registered || x.is_full || x.is_owner) return null;
+      let score = 0, near = '';
+      const reasons = [];
+      if (joinedIds.has(x.community_id)) { score += 12; reasons.push(`From ${x.community_name}, which you joined`); }
+      const like = likes.get(x.community_category) || 0;
+      if (like) { score += Math.min(like, 6) * 3; if (!joinedIds.has(x.community_id)) reasons.push(`You like ${x.community_category}`); }
+      if (home && x.community_latitude != null) {
+        const miles = haversineMiles(home.lat, home.lon, x.community_latitude, x.community_longitude);
+        score += Math.max(0, 8 - miles / 3);
+        if (miles <= 15) near = `${miles < 1 ? 'Under a mile' : `${Math.round(miles)} mile${Math.round(miles) === 1 ? '' : 's'}`} from your usual places`;
+        x.distance_miles = Math.round(miles * 10) / 10;
+      }
+      if (x.flash_active) { score += 3; reasons.push(`Flash sale: ${x.flash_percent}% off`); }
+      else if (x.early_active) { score += 2; reasons.push('Early-bird price now'); }
+      if (x.event_date <= soon) score += 2;
+      score += Math.min(raw.recent_bookings || 0, 10) * 0.4 + Math.min(x.registration_count, 40) * 0.05;
+      if (x.badges.includes('selling_fast')) reasons.push('Selling fast');
+      if (near) reasons.push(near); // distance last, so a live deal or "selling fast" shows first
+      return { x, score, reasons };
+    }).filter(Boolean);
+    const personal = places.length > 0;
+    const picks = scored.sort((a, b) => b.score - a.score || a.x.starts_at.localeCompare(b.x.starts_at)).slice(0, limit);
+    res.json({
+      personalised: personal,
+      events: picks.map(p => ({ ...p.x, reasons: (p.reasons.length ? p.reasons : [personal ? 'Popular near you' : 'Popular right now']).slice(0, 2) }))
+    });
+  });
+
   app.get('/api/events/:id', optionalAuth, (req, res) => {
     const id = v.id(req.params.id, 'event ID');
     const uid = req.user?.id;
     const e = loadEvent(id, uid);
     if (!['published', 'cancelled'].includes(e.status) && e.owner_id !== uid) throw new HttpError(404, 'Event not found.');
+    // Under review (hidden by the admin, or the organizer is suspended): only the organizer and existing ticket holders can still open it.
+    if ((e.hidden_at || e.owner_suspended_at) && e.owner_id !== uid && !e.registered && req.user?.role !== 'admin') throw new HttpError(404, 'Event not found.');
     res.json({ event: shapeEvent(e, uid) });
   });
 
@@ -723,6 +785,7 @@ function createApp({ db, config }) {
     const e = loadEvent(id, user.id);
     if (e.status === 'cancelled') throw new HttpError(410, 'This event has been cancelled by the organizer.', { code: 'EVENT_CANCELLED' });
     if (e.status !== 'published') throw new HttpError(404, 'Event not found.');
+    if (e.hidden_at || e.owner_suspended_at) throw new HttpError(403, 'This event is not taking bookings right now because it is being reviewed by the Community Connect team.', { code: 'UNDER_REVIEW' });
     if (shapeEvent(e, user.id).is_past) throw new HttpError(400, 'This event has already taken place.');
     if (!q.isMember.get(user.id, e.community_id)) {
       throw new HttpError(403, `Join ${e.community_name} before registering for its events.`, { code: 'MEMBERSHIP_REQUIRED', community_id: e.community_id });
@@ -1035,25 +1098,87 @@ function createApp({ db, config }) {
     res.status(201).json({ message: 'Thanks for your feedback!', event: shapeEvent(loadEvent(id, req.user.id), req.user.id) });
   });
 
-  // ---------- add to calendar (.ics) ----------
+  // ---------- add to calendar (.ics, Google Calendar, Outlook) ----------
+  // Times are UK local time, so the file names the Europe/London zone (with its GMT/BST rules) instead of a "floating" time.
+  const VTIMEZONE_LONDON = ['BEGIN:VTIMEZONE', 'TZID:Europe/London',
+    'BEGIN:DAYLIGHT', 'TZOFFSETFROM:+0000', 'TZOFFSETTO:+0100', 'TZNAME:BST', 'DTSTART:19700329T010000', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU', 'END:DAYLIGHT',
+    'BEGIN:STANDARD', 'TZOFFSETFROM:+0100', 'TZOFFSETTO:+0000', 'TZNAME:GMT', 'DTSTART:19701025T020000', 'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'END:STANDARD',
+    'END:VTIMEZONE'];
+  /** Start and end (2 hours later) as local wall-clock strings, e.g. 20261201T183000. Pure date arithmetic, so it does not depend on the server's time zone. */
+  function eventTimes(e) {
+    const [y, mo, d] = e.event_date.split('-').map(Number);
+    const [h, mi] = e.event_time.split(':').map(Number);
+    const end = new Date(Date.UTC(y, mo - 1, d, h + 2, mi));
+    const pad = n => String(n).padStart(2, '0');
+    const fmt = (Y, M, D, H, Mi) => `${Y}${pad(M)}${pad(D)}T${pad(H)}${pad(Mi)}00`;
+    return { start: fmt(y, mo, d, h, mi), end: fmt(end.getUTCFullYear(), end.getUTCMonth() + 1, end.getUTCDate(), end.getUTCHours(), end.getUTCMinutes()) };
+  }
+  // Long lines must be folded at 75 octets (RFC 5545).
+  const icsFold = line => {
+    const out = []; let cur = ''; let bytes = 0;
+    for (const ch of line) {
+      const b = Buffer.byteLength(ch);
+      if (bytes + b > (out.length ? 74 : 75)) { out.push(cur); cur = ''; bytes = 0; }
+      cur += ch; bytes += b;
+    }
+    out.push(cur);
+    return out.join('\r\n ');
+  };
+  const placeOf = e => e.community_town && !e.venue.toLowerCase().includes(e.community_town.toLowerCase()) ? `${e.venue}, ${e.community_town}` : e.venue;
   app.get('/api/events/:id/calendar.ics', (req, res) => {
     const id = v.id(req.params.id, 'event ID');
     const e = loadEvent(id, null);
-    if (e.status !== 'published') throw new HttpError(404, 'Event not found.');
-    const icsText = t => String(t || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
-    const start = `${e.event_date.replace(/-/g, '')}T${e.event_time.replace(':', '')}00`;
-    const endDate = new Date(`${e.event_date}T${e.event_time}:00`);
-    endDate.setHours(endDate.getHours() + 2);
-    const pad = n => String(n).padStart(2, '0');
-    const end = `${endDate.getFullYear()}${pad(endDate.getMonth() + 1)}${pad(endDate.getDate())}T${pad(endDate.getHours())}${pad(endDate.getMinutes())}00`;
+    if (e.status !== 'published' || e.hidden_at || e.owner_suspended_at) throw new HttpError(404, 'Event not found.');
+    const icsText = t => String(t || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1');
+    const { start, end } = eventTimes(e);
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-    const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Community Connect//EN', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
-      `UID:event-${e.id}@communityconnect`, `DTSTAMP:${stamp}`, `DTSTART:${start}`, `DTEND:${end}`,
-      `SUMMARY:${icsText(e.name)}`, `LOCATION:${icsText(`${e.venue}${e.community_town ? ', ' + e.community_town : ''}`)}`,
-      `DESCRIPTION:${icsText(`${e.community_name} — ${e.description || ''}`)}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const url = `${siteUrl(req)}/event.html?id=${e.id}`;
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Community Connect//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...VTIMEZONE_LONDON, 'BEGIN:VEVENT',
+      `UID:event-${e.id}@communityconnect`, `DTSTAMP:${stamp}`, `DTSTART;TZID=Europe/London:${start}`, `DTEND;TZID=Europe/London:${end}`,
+      `SUMMARY:${icsText(e.name)}`, `LOCATION:${icsText(placeOf(e))}`,
+      `DESCRIPTION:${icsText(`${e.community_name}${e.description ? ' — ' + e.description : ''}\n\nEvent page and ticket: ${url}`)}`, `URL:${url}`,
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(e.name)} starts in 2 hours`, 'TRIGGER:-PT2H', 'END:VALARM',
+      'END:VEVENT', 'END:VCALENDAR'];
     res.set('Content-Type', 'text/calendar; charset=utf-8');
-    res.set('Content-Disposition', `attachment; filename="event-${e.id}.ics"`);
-    res.send(body + '\r\n');
+    res.set('Content-Disposition', `attachment; filename="community-connect-event-${e.id}.ics"`);
+    res.send(lines.map(icsFold).join('\r\n') + '\r\n');
+  });
+  /** Ready-made "add to calendar" links for the event page and e-tickets. */
+  app.get('/api/events/:id/calendar-links', optionalAuth, (req, res) => {
+    const id = v.id(req.params.id, 'event ID');
+    const e = loadEvent(id, req.user?.id);
+    if (e.status !== 'published' || ((e.hidden_at || e.owner_suspended_at) && e.owner_id !== req.user?.id && !e.registered)) throw new HttpError(404, 'Event not found.');
+    const { start, end } = eventTimes(e);
+    const url = `${siteUrl(req)}/event.html?id=${e.id}`;
+    const where = placeOf(e);
+    const details = `${e.community_name}${e.description ? ' — ' + e.description.slice(0, 400) : ''}\n\nEvent page and ticket: ${url}`;
+    const iso = t => `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}T${t.slice(9, 11)}:${t.slice(11, 13)}:00`;
+    const qs = o => new URLSearchParams(o).toString();
+    res.json({
+      google: `https://calendar.google.com/calendar/render?${qs({ action: 'TEMPLATE', text: e.name, dates: `${start}/${end}`, ctz: 'Europe/London', location: where, details })}`,
+      outlook: `https://outlook.live.com/calendar/0/deeplink/compose?${qs({ path: '/calendar/action/compose', rru: 'addevent', subject: e.name, startdt: iso(start), enddt: iso(end), location: where, body: details })}`,
+      ics: `/api/events/${e.id}/calendar.ics`
+    });
+  });
+
+  // ---------- reporting an event to the Community Connect team ----------
+  const REPORT_REASONS = { spam: 'Spam or fake event', misleading: 'Wrong or misleading details', inappropriate: 'Offensive or inappropriate', scam: 'Looks like a scam', safety: 'Safety concern', other: 'Something else' };
+  const reportLimiter = rateLimit({ windowMs: 60 * 60e3, max: 10, message: 'You have sent a lot of reports. Please wait a while before sending another.' });
+  app.post('/api/events/:id/report', reportLimiter, requireAuth, (req, res) => {
+    if (req.user.role === 'admin') throw new HttpError(403, 'Admins moderate events from the admin dashboard.');
+    const id = v.id(req.params.id, 'event ID');
+    const e = loadEvent(id, req.user.id);
+    if (e.owner_id === req.user.id) throw new HttpError(400, 'You cannot report your own event.');
+    if (e.status !== 'published' && e.status !== 'cancelled') throw new HttpError(404, 'Event not found.');
+    const b = req.body || {};
+    if (!REPORT_REASONS[b.reason]) throw new v.ValidationError('Choose why you are reporting this event.', 'reason');
+    const details = v.text(b.details, { field: 'details', label: 'Details', max: 500, required: b.reason === 'other', min: b.reason === 'other' ? 5 : 0 });
+    if (db.prepare("SELECT 1 FROM reports WHERE reporter_id = ? AND event_id = ? AND status = 'open'").get(req.user.id, id)) {
+      throw new HttpError(409, 'You have already reported this event. The Community Connect team is reviewing it.', { code: 'ALREADY_REPORTED' });
+    }
+    const r = db.prepare("INSERT INTO reports(reporter_id, event_id, reason, details, status, created_at) VALUES(?, ?, ?, ?, 'open', datetime('now'))").run(req.user.id, id, b.reason, details || '');
+    res.status(201).json({ report: { id: Number(r.lastInsertRowid), reason: b.reason, status: 'open' },
+      message: 'Thank you. Your report has been sent to the Community Connect team, and we will let you know what happens.' });
   });
 
   // ---------- QR ticket check-in (organizer scans the code on the participant's e-ticket) ----------
@@ -1299,7 +1424,9 @@ function createApp({ db, config }) {
         paid_tickets: money_.paid_tickets || 0, free_tickets: money_.free_tickets || 0, refunded_tickets: money_.refunded_tickets || 0,
         attendance_rate: att.regs ? Math.round(att.came / att.regs * 100) : null,
         gross_pence: money_.gross, platform_revenue_pence: money_.fee, organizer_share_pence: money_.net, refunded_pence: money_.refunded,
-        payouts_pending_pence: totals.pending.net_pence, payouts_ready_pence: totals.ready.net_pence, payouts_paid_pence: totals.paid.net_pence
+        payouts_pending_pence: totals.pending.net_pence, payouts_ready_pence: totals.ready.net_pence, payouts_paid_pence: totals.paid.net_pence,
+        open_reports: one("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'").n, hidden_events: one('SELECT COUNT(*) AS n FROM events WHERE hidden_at IS NOT NULL').n,
+        suspended_users: one('SELECT COUNT(*) AS n FROM users WHERE suspended_at IS NOT NULL').n
       },
       monthly, top_organizers: organizers, top_communities: communities, recent_users: recent, payouts, payout_totals: totals
     });
@@ -1313,6 +1440,152 @@ function createApp({ db, config }) {
     db.prepare("UPDATE payouts SET status = 'paid', paid_at = datetime('now'), reference = ? WHERE id = ?").run(ref, id);
     notify(p.organizer_id, 'payout', `Payout sent: ${money(p.net_pence)}`, `For ${p.event_name}: ${money(p.gross_pence)} ticket sales − ${money(p.fee_pence)} platform fee. Reference ${ref}.`, '/index.html#organizer');
     res.json({ payout: { ...p, status: 'paid', reference: ref }, message: `Payout of ${money(p.net_pence)} marked as paid (${ref}). The organizer has been notified.` });
+  });
+
+  // ---------- platform admin: moderation ----------
+  const adminIdOf = req => Math.abs(req.user.id);
+  const logModeration = (req, action, type, id, label, reason) => db.prepare(`INSERT INTO moderation_log(admin_id, action, target_type, target_id, target_label, reason, created_at)
+    VALUES(?, ?, ?, ?, ?, ?, datetime('now'))`).run(adminIdOf(req), action, type, id, label || '', reason || '');
+  const modReason = (b, label = 'Reason') => v.text((b || {}).reason, { field: 'reason', label, min: 3, max: 300, required: true });
+  const userForAdmin = id => {
+    const u = db.prepare('SELECT id, name, email, role, suspended_at, suspended_reason FROM users WHERE id = ?').get(id);
+    if (!u) throw new HttpError(404, 'User not found.');
+    return u;
+  };
+  const eventForAdmin = id => {
+    const e = db.prepare('SELECT e.*, c.owner_id, c.name AS community_name FROM events e JOIN communities c ON c.id = e.community_id WHERE e.id = ?').get(id);
+    if (!e) throw new HttpError(404, 'Event not found.');
+    return e;
+  };
+  /** Closes the open reports about an event and tells each reporter what happened. */
+  function closeReports(eventId, status, outcome, note, onlyId) {
+    const open = db.prepare(`SELECT r.id, r.reporter_id, e.name FROM reports r JOIN events e ON e.id = r.event_id WHERE r.event_id = ? AND r.status = 'open' ${onlyId ? 'AND r.id = ?' : ''}`)
+      .all(...(onlyId ? [eventId, onlyId] : [eventId]));
+    const upd = db.prepare("UPDATE reports SET status = ?, outcome = ?, admin_note = ?, resolved_at = datetime('now') WHERE id = ?");
+    for (const r of open) {
+      upd.run(status, outcome, note || null, r.id);
+      notify(r.reporter_id, 'report', status === 'dismissed' ? 'We reviewed your report' : 'Thanks, we took action on your report',
+        status === 'dismissed' ? `We looked at “${r.name}” and decided it does not break our rules. Thank you for helping keep Community Connect safe.`
+          : `We looked at “${r.name}”: ${outcome.toLowerCase()}. Thank you for helping keep Community Connect safe.`, '');
+    }
+    return open.length;
+  }
+  function suspendUser(req, id, reason) {
+    const u = userForAdmin(id);
+    if (u.suspended_at) throw new HttpError(409, `${u.name} is already suspended.`);
+    db.prepare("UPDATE users SET suspended_at = datetime('now'), suspended_reason = ? WHERE id = ?").run(reason, id);
+    logModeration(req, 'suspend_user', 'user', id, `${u.name} (${u.email})`, reason);
+    const events = u.role === 'organizer' ? db.prepare(`SELECT COUNT(*) AS n FROM events e JOIN communities c ON c.id = e.community_id WHERE c.owner_id = ? AND e.status = 'published' AND ${UPCOMING}`)
+      .get(id, today(), today(), now()).n : 0;
+    return { user: { ...u, suspended_at: new Date().toISOString(), suspended_reason: reason },
+      message: `${u.name} is suspended and can no longer log in.${u.role === 'organizer' ? ` Their communities and ${events} upcoming event${events === 1 ? ' are' : 's are'} hidden from the public; tickets already sold stay valid.` : ''}` };
+  }
+  function hideEvent(req, id, reason) {
+    const e = eventForAdmin(id);
+    if (e.hidden_at) throw new HttpError(409, `“${e.name}” is already hidden.`);
+    db.prepare("UPDATE events SET hidden_at = datetime('now'), hidden_reason = ? WHERE id = ?").run(reason, id);
+    logModeration(req, 'hide_event', 'event', id, e.name, reason);
+    notify(e.owner_id, 'moderation', `Your event “${e.name}” has been hidden`, `The Community Connect team hid this event from the public while it is reviewed. Reason: ${reason}. Tickets already sold stay valid. Contact support if you have questions.`, '/index.html#organizer');
+    return e;
+  }
+
+  app.get('/api/admin/moderation', requireAuth, requireRole('admin'), (req, res) => {
+    const reports = db.prepare(`SELECT r.id, r.event_id, r.reason, r.details, r.status, r.outcome, r.admin_note, r.created_at, r.resolved_at,
+        e.name AS event_name, e.event_date, e.event_time, e.status AS event_status, e.hidden_at AS event_hidden_at,
+        c.name AS community_name, c.owner_id AS organizer_id, o.name AS organizer_name, o.email AS organizer_email, o.suspended_at AS organizer_suspended_at,
+        u.name AS reporter_name, u.email AS reporter_email,
+        (SELECT COUNT(*) FROM reports r2 WHERE r2.event_id = r.event_id AND r2.status = 'open') AS open_for_event
+      FROM reports r JOIN events e ON e.id = r.event_id JOIN communities c ON c.id = e.community_id JOIN users o ON o.id = c.owner_id JOIN users u ON u.id = r.reporter_id
+      ORDER BY (r.status = 'open') DESC, r.created_at DESC, r.id DESC LIMIT 60`).all()
+      .map(r => ({ ...r, reason_label: REPORT_REASONS[r.reason] || r.reason }));
+    const hidden = db.prepare(`SELECT e.id, e.name, e.event_date, e.event_time, e.hidden_at, e.hidden_reason, c.name AS community_name, o.name AS organizer_name,
+        (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id = e.id AND r.payment_status IN ('free', 'paid')) AS tickets
+      FROM events e JOIN communities c ON c.id = e.community_id JOIN users o ON o.id = c.owner_id WHERE e.hidden_at IS NOT NULL ORDER BY e.hidden_at DESC`).all();
+    const suspended = db.prepare('SELECT id, name, email, role, suspended_at, suspended_reason FROM users WHERE suspended_at IS NOT NULL ORDER BY suspended_at DESC').all();
+    const log = db.prepare(`SELECT l.id, l.action, l.target_type, l.target_id, l.target_label, l.reason, l.created_at, a.name AS admin_name
+      FROM moderation_log l LEFT JOIN admins a ON a.id = l.admin_id ORDER BY l.created_at DESC, l.id DESC LIMIT 20`).all();
+    res.json({
+      counts: { open_reports: reports.filter(r => r.status === 'open').length, hidden_events: hidden.length, suspended_users: suspended.length },
+      reasons: REPORT_REASONS, reports, hidden_events: hidden, suspended_users: suspended, log
+    });
+  });
+
+  app.get('/api/admin/users', requireAuth, requireRole('admin'), (req, res) => {
+    const where = []; const params = [];
+    const text = String(req.query.q || '').trim();
+    if (text.length > 80) throw new v.ValidationError('Search text is too long.', 'q');
+    if (text) { const like = `%${text.replace(/[\\%_]/g, m => '\\' + m)}%`; where.push("(u.name LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\')"); params.push(like, like); }
+    if (v.ROLES.includes(req.query.role)) { where.push('u.role = ?'); params.push(req.query.role); }
+    if (req.query.status === 'suspended') where.push('u.suspended_at IS NOT NULL');
+    const users = db.prepare(`SELECT u.id, u.name, u.email, u.role, u.created_at, u.suspended_at, u.suspended_reason,
+        (SELECT COUNT(*) FROM communities c WHERE c.owner_id = u.id) AS communities,
+        (SELECT COUNT(*) FROM event_registrations r WHERE r.user_id = u.id AND r.payment_status IN ('free', 'paid')) AS tickets,
+        (SELECT COUNT(*) FROM reports r JOIN events e ON e.id = r.event_id JOIN communities c ON c.id = e.community_id WHERE c.owner_id = u.id) AS reports_against
+      FROM users u ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY (u.suspended_at IS NOT NULL) DESC, u.created_at DESC, u.id DESC LIMIT ?`)
+      .all(...params, Math.min(Math.max(Number(req.query.limit) || 50, 1), 100));
+    const total = db.prepare(`SELECT COUNT(*) AS n FROM users u ${where.length ? 'WHERE ' + where.join(' AND ') : ''}`).get(...params).n;
+    res.json({ users, total });
+  });
+
+  app.post('/api/admin/users/:id/suspend', requireAuth, requireRole('admin'), (req, res) => {
+    const id = v.id(req.params.id, 'user ID');
+    const out = suspendUser(req, id, modReason(req.body));
+    res.json(out);
+  });
+  app.post('/api/admin/users/:id/unsuspend', requireAuth, requireRole('admin'), (req, res) => {
+    const id = v.id(req.params.id, 'user ID');
+    const u = userForAdmin(id);
+    if (!u.suspended_at) throw new HttpError(409, `${u.name} is not suspended.`);
+    db.prepare('UPDATE users SET suspended_at = NULL, suspended_reason = NULL WHERE id = ?').run(id);
+    logModeration(req, 'unsuspend_user', 'user', id, `${u.name} (${u.email})`, String((req.body || {}).reason || '').slice(0, 300));
+    notify(id, 'moderation', 'Your account has been restored', 'You can use Community Connect as normal again. Thank you for your patience.', '');
+    res.json({ user: { ...u, suspended_at: null, suspended_reason: null }, message: `${u.name} can log in again${u.role === 'organizer' ? ', and their events are visible again' : ''}.` });
+  });
+
+  app.post('/api/admin/events/:id/hide', requireAuth, requireRole('admin'), (req, res) => {
+    const id = v.id(req.params.id, 'event ID');
+    const reason = modReason(req.body);
+    const e = hideEvent(req, id, reason);
+    const closed = closeReports(id, 'actioned', 'The event was hidden', reason);
+    res.json({ event: { id, name: e.name, hidden: true }, closed_reports: closed,
+      message: `“${e.name}” is hidden from the public. The organizer has been told${closed ? `, and ${closed} report${closed === 1 ? '' : 's'} closed` : ''}.` });
+  });
+  app.post('/api/admin/events/:id/unhide', requireAuth, requireRole('admin'), (req, res) => {
+    const id = v.id(req.params.id, 'event ID');
+    const e = eventForAdmin(id);
+    if (!e.hidden_at) throw new HttpError(409, `“${e.name}” is not hidden.`);
+    db.prepare('UPDATE events SET hidden_at = NULL, hidden_reason = NULL WHERE id = ?').run(id);
+    logModeration(req, 'unhide_event', 'event', id, e.name, String((req.body || {}).reason || '').slice(0, 300));
+    notify(e.owner_id, 'moderation', `“${e.name}” is visible again`, 'The Community Connect team finished reviewing your event. It is back on the site and taking bookings.', `/event.html?id=${id}`);
+    res.json({ event: { id, name: e.name, hidden: false }, message: `“${e.name}” is visible again. The organizer has been told.` });
+  });
+
+  /** One click from a report: hide the event, suspend its organizer, or dismiss the report. */
+  app.post('/api/admin/reports/:id/resolve', requireAuth, requireRole('admin'), (req, res) => {
+    const id = v.id(req.params.id, 'report ID');
+    const r = db.prepare('SELECT r.*, e.name AS event_name, c.owner_id FROM reports r JOIN events e ON e.id = r.event_id JOIN communities c ON c.id = e.community_id WHERE r.id = ?').get(id);
+    if (!r) throw new HttpError(404, 'Report not found.');
+    if (r.status !== 'open') throw new HttpError(409, 'This report has already been dealt with.');
+    const b = req.body || {};
+    const note = v.text(b.note, { field: 'note', label: 'Note', max: 300 });
+    let message;
+    if (b.action === 'dismiss') {
+      closeReports(r.event_id, 'dismissed', 'No action needed', note, id);
+      logModeration(req, 'dismiss_report', 'report', id, r.event_name, note);
+      message = 'Report dismissed. The person who reported it has been told.';
+    } else if (b.action === 'hide_event') {
+      const reason = note || REPORT_REASONS[r.reason];
+      const e = db.prepare('SELECT hidden_at FROM events WHERE id = ?').get(r.event_id);
+      if (!e.hidden_at) hideEvent(req, r.event_id, reason);
+      const closed = closeReports(r.event_id, 'actioned', 'The event was hidden', reason);
+      message = `“${r.event_name}” is hidden and ${closed} report${closed === 1 ? '' : 's'} about it closed.`;
+    } else if (b.action === 'suspend_organizer') {
+      const reason = note || `Reported: ${REPORT_REASONS[r.reason]}`;
+      const out = suspendUser(req, r.owner_id, reason);
+      const closed = closeReports(r.event_id, 'actioned', 'The organizer was suspended', reason);
+      message = `${out.message} ${closed} report${closed === 1 ? '' : 's'} closed.`;
+    } else throw new v.ValidationError('Choose what to do with this report.', 'action');
+    res.json({ message });
   });
 
   // ---------- dashboards ----------
@@ -1465,7 +1738,7 @@ function createApp({ db, config }) {
   app.get('/api/participant/recommendations', requireAuth, requireRole('participant'), (req, res) => {
     const uid = req.user.id;
     const joined = db.prepare('SELECT c.category, c.latitude, c.longitude FROM memberships m JOIN communities c ON c.id = m.community_id WHERE m.user_id = ?').all(uid);
-    const rows = db.prepare(`${COMMUNITY_SELECT} WHERE c.status = 'published' AND c.id NOT IN (SELECT community_id FROM memberships WHERE user_id = ?)`)
+    const rows = db.prepare(`${COMMUNITY_SELECT} WHERE c.status = 'published' AND ${OWNER_ACTIVE} AND c.id NOT IN (SELECT community_id FROM memberships WHERE user_id = ?)`)
       .all(...communityParams(uid), uid);
     const cats = new Map();
     joined.forEach(j => cats.set(j.category, (cats.get(j.category) || 0) + 1));

@@ -1,14 +1,14 @@
 # Community Connect — Testing report
 
-Date: 19 November 2026 · Version 6.0.0 (admin, commission & payouts) — first issued 6 November 2026
+Date: 27 November 2026 · Version 7.0.0 (moderation, For you, installable app, add to calendar) — first issued 6 November 2026
 
 ## Summary
 
 | Suite | Result |
 |---|---|
 | Syntax and file check (`npm run check`) | ✅ all JS files parse |
-| Automated API tests (`npm test`) | ✅ **67 / 67 passed** (49 + 11 v5 + 7 v6 tests) |
-| Browser end-to-end tests (`node test/e2e.browser.js`, Chromium) | ✅ **53 / 53 passed** (incl. admin dashboard on tablet and mobile) |
+| Automated API tests (`npm test`) | ✅ **77 / 77 passed** (49 + 11 v5 + 7 v6 + 10 v7 tests) |
+| Browser end-to-end tests (`node test/e2e.browser.js`, Chromium) | ✅ **59 / 59 passed** (incl. moderation, offline tickets and the admin dashboard on tablet and mobile) |
 | QR codes decoded by an independent reader (OpenCV) | ✅ 6 / 6 texts (5–300 characters) decoded exactly |
 | Failed tests remaining | **0** |
 
@@ -27,13 +27,28 @@ The stand-ins are **not** part of the project. Every line of project code, every
 
 ```bash
 npm install
-npm test                    # expect: # pass 67, # fail 0
+npm test                    # expect: # pass 77, # fail 0
 npm start                   # then open http://localhost:3000 and http://localhost:3000/api/health
 ```
 
 Then check live location search by hand: type `Middles`, `TS1 3BX` and `Leeds` in the discovery search box.
 
 ---
+
+## Version 7 — moderation, For you, installable app, add to calendar
+
+| Feature | API tests (`test/v7.test.js`) | Browser test |
+|---|---|---|
+| Report an event | ✅ login required, reason validated, details required for "other", one open report each (409), not your own event, admins cannot report | ✅ report form on the event page → "Report sent" |
+| Moderation queue | ✅ admin only (401/403), reports with event, organizer and reporter, open count also on the overview | ✅ overview alert, Moderation tab with badge |
+| Dismiss / hide / unhide | ✅ dismiss keeps the event public and tells the reporter; hiding removes it from public lists, trending, community pages and the .ics file, blocks booking (`UNDER_REVIEW`), closes every open report about it, notifies organizer and reporters; ticket holders and the owner can still open it, only the owner sees the reason; hide needs a reason; 409 twice | ✅ hide from a report → gone for visitors → *Make visible* brings it back |
+| Suspend / restore | ✅ login refused and existing sessions stop (403 `ACCOUNT_SUSPENDED`), organizer's communities and events hidden, tickets keep their QR codes, restore notifies and brings everything back, 409 twice | ✅ search, suspend with a reason, login refused, restore |
+| Moderation log | ✅ every action recorded | ✅ log shows Suspended / Restored |
+| For you | ✅ participants only, popular fallback with no history, joined community first, "which you joined" / distance reasons, nearby beats far away, booked and hidden events left out | ✅ "For you, Priya" with reason chips on the homepage |
+| Add to calendar | ✅ Europe/London time zone + VTIMEZONE, 2-hour reminder, lines folded at 75 bytes, Google and Outlook links with the right times | ✅ menu with Google Calendar, Outlook and .ics |
+| Installable app | ✅ manifest (standalone, 512px icon), every icon served, service worker served as JavaScript, tickets and offline pages | ✅ service worker controls the page; **My tickets reopens with the connection switched off** and shows the QR codes; logging out removes saved tickets |
+
+**Upgrade check:** a copy of a v6 database was opened by v7: migration 7 ran once, all existing accounts, events, tickets and payouts were kept.
 
 ## Version 6 — admin dashboard, commission & payouts, cancellation, Google sign-in
 

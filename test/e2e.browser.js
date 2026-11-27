@@ -379,7 +379,7 @@ function makePng(file, w, h) {
     assert.match(t, /TICKET[\s\S]*£5/i);
     assert.ok(await page.locator('.countdown-banner [data-countdown]').count() >= 1, 'event-start countdown shown');
     assert.match(t, /18 of 20 left/);
-    const href = await page.getAttribute('.calendar-btn', 'href');
+    const href = await page.getAttribute('.event-tools .cal-menu a[download]', 'href');
     const ics = await (await fetch(BASE + href)).text();
     assert.match(ics, /SUMMARY:Intro to JavaScript/);
   });
@@ -670,6 +670,98 @@ function makePng(file, w, h) {
     await page.waitForSelector('.earnings-card');
     assert.match(await page.textContent('.earnings-card'), /platform fee \(10%\)[\s\S]*Your earnings[\s\S]*Paid/);
     await shot('41-earnings');
+  });
+
+  console.log('\nv7: moderation, For you, calendar, installable app');
+  const adminLogin = async () => {
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(BASE + '/admin.html');
+    await page.fill('#adEmail', 'admin@communityconnect.local');
+    await page.fill('#adPassword', 'Admin12345');
+    await page.click('#adLoginBtn');
+    await page.waitForSelector('#adminContent .kpi');
+  };
+  await step('participant reports an event from its page', async () => {
+    await login('priya@example.com', 'Participate1');
+    await page.goto(BASE + `/event.html?id=${await eventIdByName('Open Evening & Networking')}`);
+    await page.click('#reportEvent');
+    await page.check('#reportForm input[value=misleading]');
+    await page.fill('#reportForm textarea', 'The start time on the poster is different.');
+    await page.click('#reportSend');
+    await page.waitForSelector('.cc-modal :text("Report sent")');
+    await shot('50-report-sent');
+    await page.click('.cc-modal [data-modal-close]');
+  });
+  await step('admin hides the reported event from the moderation queue; visitors no longer see it', async () => {
+    const id = await eventIdByName('Open Evening & Networking');
+    await adminLogin();
+    assert.ok(await page.isVisible('.mod-alert'), 'overview shows reports waiting');
+    await page.click('#tabModeration');
+    const card = page.locator('.report-card', { hasText: 'start time on the poster' });
+    await card.waitFor();
+    await card.locator('input[name=note]').fill('Wrong start time');
+    await card.locator('[data-action=hide_event]').click();
+    await page.waitForFunction(() => /is hidden/.test(document.getElementById('toast').textContent));
+    await page.waitForSelector(`[data-unhide="${id}"]`);
+    await shot('51-moderation');
+    const pub = await (await fetch(BASE + '/api/events/public')).json();
+    assert.ok(!pub.events.some(e => e.id === id), 'gone from public list');
+    assert.equal((await fetch(BASE + `/api/events/${id}`)).status, 404);
+    await page.click(`[data-unhide="${id}"]`);
+    await page.waitForFunction(() => /visible again/.test(document.getElementById('toast').textContent));
+    assert.ok((await (await fetch(BASE + '/api/events/public')).json()).events.some(e => e.id === id), 'back after unhiding');
+  });
+  await step('admin suspends an account: the person cannot log in until restored', async () => {
+    await page.fill('#userSearch input[name=q]', 'priya@example.com');
+    await page.click('#userSearch button');
+    await page.waitForSelector('#userRows tr:has-text("priya@example.com") [data-suspend-open]');
+    await page.click('#userRows [data-suspend-open]');
+    await page.fill('.suspend-form input', 'Testing suspension');
+    await page.click('.suspend-form button[type=submit]');
+    await page.waitForFunction(() => /can no longer log in/.test(document.getElementById('toast').textContent));
+    await page.waitForSelector('#userRows [data-unsuspend]');
+    const r = await fetch(BASE + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'priya@example.com', password: 'Participate1' }) });
+    assert.equal(r.status, 403);
+    await page.click('#userRows [data-unsuspend]');
+    await page.waitForFunction(() => /can log in again/.test(document.getElementById('toast').textContent));
+    await page.waitForFunction(() => /Restored account[\s\S]*Suspended/.test(document.querySelector('.mod-log')?.textContent || ''));
+  });
+  await step('"For you" shows personalised events with reasons on the homepage', async () => {
+    await page.evaluate(() => localStorage.clear());
+    await login('priya@example.com', 'Participate1');
+    await page.goto(BASE + '/index.html');
+    await page.waitForSelector('#forYou:not(.hidden) #forYouGrid .event-card');
+    assert.match(await page.textContent('#forYouTitle'), /For you, Priya/);
+    assert.ok(await page.locator('#forYouGrid .why-chips em').count() >= 1, 'reasons shown');
+    await shot('52-for-you');
+  });
+  await step('add to calendar menu offers Google Calendar, Outlook and an .ics file', async () => {
+    await page.goto(BASE + `/event.html?id=${await eventIdByName('Intro to JavaScript')}`);
+    await page.click('.event-tools .cal-menu summary');
+    const links = await page.$$eval('.event-tools .cal-list a', as => as.map(a => a.href));
+    assert.match(links[0], /^https:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE.*ctz=Europe%2FLondon/);
+    assert.match(links[1], /^https:\/\/outlook\.live\.com\//);
+    assert.match(links[2], /\/calendar\.ics$/);
+    await shot('53-calendar-menu');
+  });
+  await step('installable app: manifest and service worker; My tickets opens offline', async () => {
+    assert.equal(await page.getAttribute('link[rel=manifest]', 'href'), '/manifest.webmanifest');
+    await page.goto(BASE + '/tickets.html');
+    await page.waitForSelector('.ticket-entry .qr-ticket svg');
+    await page.waitForFunction(async () => !!(await navigator.serviceWorker.getRegistration()) && !!navigator.serviceWorker.controller, null, { timeout: 15000 }).catch(async () => { await page.reload(); await page.waitForSelector('.ticket-entry'); });
+    const n = await page.locator('.ticket-entry').count();
+    await ctx.setOffline(true);
+    try {
+      await page.reload();
+      await page.waitForSelector('.offline-pill');
+      assert.equal(await page.locator('.ticket-entry .qr-ticket svg').count(), n, 'same tickets with QR codes offline');
+      assert.ok(await page.isVisible('#offlineBar'));
+      await shot('54-tickets-offline');
+    } finally { await ctx.setOffline(false); }
+    // Logging out removes the tickets saved on this device.
+    await page.goto(BASE + '/index.html');
+    await page.click('#logoutBtn');
+    assert.equal(await page.evaluate(() => localStorage.getItem('cc_offline_tickets')), null);
   });
 
   console.log('\nResponsive layouts');
