@@ -6,23 +6,30 @@
   <meta name="description" content="Discover and join local communities with Community Connect." />
   <title>Community Connect | Find your people</title>
   <link rel="stylesheet" href="styles.css" />
-  <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#176b62"><link rel="icon" href="/icons/favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Community"><link rel="stylesheet" href="v5.css" /><link rel="stylesheet" href="v7.css">
+  <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#176b62"><link rel="icon" href="/icons/favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Community"><link rel="stylesheet" href="v5.css" /><link rel="stylesheet" href="v7.css"><link rel="stylesheet" href="v8.css">
 </head>
 <body>
   <header class="site-header">
     <a class="brand" href="#home" aria-label="Community Connect home"><span class="brand-mark">C</span><span>Community<span class="brand-light">Connect</span></span></a>
     <nav class="top-nav" aria-label="Main navigation">
-      <a href="#home" id="homeNav" class="active">Home</a>
-      <button class="nav-button" id="eventsNav">Events</button>
-      <button class="nav-button" id="participantNav">Participant</button>
-      <button class="nav-button" id="organizerNav">Organizer</button>
+      <a href="index.html#home" class="active">Home</a><a href="index.html#discover">Explore</a><a href="index.html#events">Events</a><a href="index.html#organizer">For organizers</a>
     </nav>
     <div class="header-account" id="accountSlot"></div><button class="header-cta" id="getStartedBtn">Get started</button>
   </header>
 
   <main id="home">
 
-    <section class="hero hero-v2 home-section" id="heroSection">
+    <section class="welcome-strip home-section participant-only hidden" id="welcomeStrip" aria-labelledby="wsTitle">
+      <div class="ws-hello"><p class="eyebrow" id="wsEyebrow">WELCOME BACK</p><h1 id="wsTitle">Hello</h1><p id="wsText">Here is what is coming up for you.</p></div>
+      <div class="ws-next" id="wsNext"></div>
+      <nav class="ws-actions" aria-label="Quick links">
+        <a class="ws-tile" href="index.html#discover"><span class="ws-ico" aria-hidden="true">🔍</span><strong>Find a community</strong><small>Search near you</small></a>
+        <a class="ws-tile" href="tickets.html"><span class="ws-ico" aria-hidden="true">🎟</span><strong>My tickets</strong><small>Show at the door</small></a>
+        <a class="ws-tile" href="me.html#communities"><span class="ws-ico" aria-hidden="true">👥</span><strong>My communities</strong><small>Groups you joined</small></a>
+      </nav>
+    </section>
+
+    <section class="hero hero-v2 home-section visitor-only" id="heroSection">
       <div class="hero-copy">
         <p class="eyebrow">A PLACE FOR EVERY INTEREST</p>
         <h1>Your people are<br><span>out there.</span></h1>
@@ -52,7 +59,7 @@
       </div>
     </section>
 
-    <section class="featured-section home-section" id="howItWorks">
+    <section class="featured-section home-section visitor-only" id="howItWorks">
       <div class="section-topline"><div><p class="eyebrow">A WORLD OF LOCAL CONNECTIONS</p><h2>There’s more happening<br>around you than you think.</h2></div><button class="subtle-link" id="seeAllCommunities">See how discovery works <span>→</span></button></div>
       <div class="featured-grid">
         <article class="feature-card feature-wide"><img src="https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=1100&q=85" alt="A group collaborating at a community meetup"><div class="feature-shade"></div><div class="feature-copy"><span class="feature-label">LEARN TOGETHER</span><h3>Curious minds.<br>Shared ideas.</h3><p>Find tech meetups, learning circles and people who love building things.</p><button class="feature-action" data-preview="participant">Explore communities <span>→</span></button></div></article>
@@ -77,12 +84,12 @@
       <div class="event-card-grid" id="homeEventGrid"><p class="muted loading-line">Loading upcoming events…</p></div>
     </section>
 
-    <section class="story-section home-section">
+    <section class="story-section home-section visitor-only">
       <div class="story-image"><img src="https://images.unsplash.com/photo-1527529482837-4698179dc6ce?auto=format&fit=crop&w=1100&q=85" alt="A community gathering around a table"></div>
       <div class="story-copy"><p class="eyebrow">THE COMMUNITY CONNECT IDEA</p><h2>Belonging shouldn't be left to chance.</h2><p>We believe everyone should have an easier way to find their people. Community Connect brings local groups, shared interests, stories and events into one welcoming place.</p><div class="story-points"><div><b>01</b><span><strong>Discover</strong><small>Explore communities by interest and distance.</small></span></div><div><b>02</b><span><strong>Connect</strong><small>See what groups are about before you join.</small></span></div><div><b>03</b><span><strong>Experience</strong><small>Join in, attend events and build real connections.</small></span></div></div></div>
     </section>
 
-    <section class="role-section home-section">
+    <section class="role-section home-section visitor-only">
       <div class="section-heading"><p class="eyebrow">ONE PLATFORM, TWO WAYS TO CONNECT</p><h2>Come as you are.<br>There's a place for you.</h2><p>Explore first. Create an account only when you're ready to take part.</p></div>
       <div class="role-cards">
         <article class="role-card participant-card"><div class="role-photo"><img src="https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=900&q=80" alt="People connecting outdoors"></div><div class="role-card-body"><p class="eyebrow">FOR PARTICIPANTS</p><h3>Find your kind of people.</h3><p>Browse communities, read their stories, explore activities and see what feels right for you — before signing up.</p><button class="card-link" id="participantCardBtn">Explore as a participant <span>→</span></button></div></article>
@@ -90,7 +97,7 @@
       </div>
     </section>
 
-    <section class="closing-cta home-section">
+    <section class="closing-cta home-section visitor-only">
       <div><p class="eyebrow">YOUR NEXT CONNECTION COULD BE CLOSER THAN YOU THINK</p><h2>Find your people.<br>Discover your world.</h2><p>Start exploring Community Connect. No account needed to look around.</p></div>
       <button class="primary-btn" id="closingExploreBtn">Explore Community Connect <span>→</span></button>
     </section>
@@ -122,6 +129,7 @@
 
     <section class="organizer-view app-view hidden" id="organizerView">
       <div class="view-heading"><div><p class="eyebrow">ORGANIZER SPACE</p><h2>Build and manage your community</h2><p id="organizerIntro">Take a look around. Create an organizer account when you're ready to publish and manage a community.</p></div><span class="view-pill organizer-pill">Organizer</span></div>
+      <div class="org-start hidden" id="orgStart" aria-label="Getting started"></div>
       <div class="preview-stats organizer-stats hidden" id="organizerStats"></div>
       <div class="organizer-layout">
         <aside class="organizer-sidebar"><div class="sidebar-title">ORGANIZER MENU</div><button class="side-link" data-panel="analyticsPanel" type="button">◔ Analytics</button><button class="side-link selected" data-panel="createCommunityPanel" type="button">＋ Create community</button><button class="side-link" data-panel="manageCommunityPanel" type="button">▦ My communities</button><button class="side-link" data-panel="createEventPanel" type="button">＋ Publish an event</button><button class="side-link" data-panel="organizerEventsPanel" type="button">▤ My events</button><div class="sidebar-tip"><strong>Organizer tip</strong><p>Publish your community first. You can then add events that members can discover.</p></div></aside>
@@ -180,7 +188,7 @@
  </div>
 </div>
 
-<script src="js/common.js"></script><script src="js/qr.js"></script><script src="js/extras.js"></script><script src="js/v7.js"></script>
+<script src="js/common.js"></script><script src="js/qr.js"></script><script src="js/extras.js"></script><script src="js/v7.js"></script><script src="js/roles.js"></script>
 <script src="js/charts.js"></script>
 <script src="js/app.js"></script>
 </body>

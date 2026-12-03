@@ -98,7 +98,6 @@ function makePng(file, w, h) {
     await page.click('#exploreBtn');
     await page.waitForSelector('#communityGrid .community-card:not(.skeleton)');
     assert.equal(await count(), 9);
-    assert.ok(await page.isVisible('#dashboardLocked'));
     assert.ok(await page.isDisabled('#distanceRange'), 'distance disabled until a location is chosen');
   });
   await step('failed external images fall back to the placeholder', async () => {
@@ -168,8 +167,9 @@ function makePng(file, w, h) {
 
   console.log('\nTest A — organizer (UI)');
   await step('organizer preview requires an account to publish', async () => {
-    await page.click('#organizerNav');
-    assert.ok(await page.isVisible('#organizerPreviewBanner'));
+    assert.equal(await page.$$eval('header .top-nav a', a => a.map(x => x.textContent).join('|')), 'Home|Explore|Events|For organizers', 'visitor menu');
+    await page.click('header .top-nav a[data-nav=organizer]');
+    await page.waitForSelector('#organizerPreviewBanner:not(.hidden)');
     assert.ok(await page.isDisabled('#communityName'));
     await page.click('#communitySubmit');
     await page.waitForSelector('#authModal:not(.hidden)');
@@ -228,14 +228,17 @@ function makePng(file, w, h) {
     assert.match(await page.textContent('#organizerEventList'), /Intro to JavaScript[\s\S]*0\/20 booked · £5/);
     await shot('04-organizer-events');
   });
-  await step('organizer cannot use the participant space', async () => {
-    await page.click('#participantNav');
+  await step('organizer sees only organizer menus and cannot use the participant space', async () => {
+    assert.equal(await page.$$eval('header .top-nav a', a => a.map(x => x.textContent).join('|')), 'Dashboard|My communities|My events|Scan tickets|Analytics', 'organizer menu');
+    await page.goto(BASE + '/index.html#discover');
     await page.waitForFunction(() => /signed in as an organizer/.test(document.getElementById('toast').textContent));
     assert.ok(await page.isVisible('#organizerView'));
+    await page.click('header .top-nav a[data-nav=my-events]');
+    await page.waitForSelector('#organizerEventsPanel:not(.hidden)');
   });
   await step('new community is in public discovery and events after logout', async () => {
     await page.click('#logoutBtn');
-    await page.click('#eventsNav');
+    await page.click('header .top-nav a[data-nav=events]');
     await page.waitForFunction(() => /Intro to JavaScript/.test(document.getElementById('publicEvents').textContent));
     assert.match(await page.textContent('#communityGrid'), /Linthorpe Coders/);
   });
@@ -253,45 +256,56 @@ function makePng(file, w, h) {
     assert.ok(img.src.startsWith('/uploads/') && img.w > 0, 'uploaded photo loads from the server');
     await shot('05-community-story');
   });
-  await step('join → asked to register → account created → joined', async () => {
-    await page.click('#joinCommunity');
+  await step('join (button at the top) → asked to register → account created → welcome page for the community', async () => {
+    assert.ok(await page.isVisible('#joinTop'), 'join button at the top of the page');
+    await page.click('#joinTop');
     await page.waitForSelector('#communityAuth:not(.hidden)');
     await page.fill('#authName', 'Priya Participant');
     await page.fill('#authEmail', 'priya@example.com');
     await page.fill('#authPassword', 'Participate1');
     await page.click('#authSubmit');
-    await page.waitForFunction(() => /You joined Linthorpe Coders/.test(document.getElementById('joinNote').textContent));
-    await page.waitForFunction(() => /You are part of this community/.test(document.getElementById('joinPanel').textContent));
-    assert.match(await page.textContent('#communityContent'), /1 member/);
+    await page.waitForURL(/my-community\.html\?id=\d+/);
+    await page.waitForSelector('.member-hero');
+    assert.match(await page.textContent('.member-hero'), /You just joined[\s\S]*Welcome to Linthorpe Coders, Priya![\s\S]*1 member/);
+    assert.match(await page.textContent('.next-steps'), /Join the community[\s\S]*Book a place at an event[\s\S]*Show your ticket at the door/);
+    assert.match(await page.textContent('.member-events'), /Intro to JavaScript[\s\S]*Get a ticket · £5/);
+    assert.equal(await page.$$eval('header .top-nav a', a => a.map(x => x.textContent).join('|')), 'Home|Explore|Events|My communities|My tickets', 'participant menu');
+    await shot('05b-welcome-community');
   });
-  await step('register for the event from the event page', async () => {
-    await page.click('#communityEvents a:has-text("View event")');
+  await step('buy a ticket from the community page → "You\'re going" page', async () => {
+    await page.click('.member-event a:has-text("Get a ticket")');
     await page.waitForSelector('#eventContent h1:has-text("Intro to JavaScript")');
     for (const t of ['Linthorpe Coders', '18:30', 'Linthorpe Library', 'Bring a laptop']) assert.ok((await page.textContent('#eventContent')).includes(t), t);
     await page.waitForSelector('#buyTicket');
     assert.match(await page.textContent('#buyTicket'), /£5/);
     await page.click('#buyTicket');
     await payByCard();
-    await page.waitForURL(/payment\.html/);
+    await page.waitForURL(/going\.html\?event=\d+&paid=1/);
+    await page.waitForSelector('.going-hero');
     await page.waitForSelector('.qr-ticket svg');
-    assert.match(await page.textContent('#ticketCard'), /Intro to JavaScript[\s\S]*£5 paid/);
+    assert.match(await page.textContent('#goingPage'), /You're going to Intro to JavaScript![\s\S]*Standard ticket · £5 paid[\s\S]*On the day/);
     await shot('06-event-registered');
   });
-  await step('participant dashboard shows joined community and registered event', async () => {
-    await page.click('a:has-text("View my events")');
-    await page.waitForSelector('#registeredEvents .event-item');
-    assert.match(await page.textContent('#joinedCommunities'), /Linthorpe Coders/);
-    assert.match(await page.textContent('#registeredEvents'), /Intro to JavaScript[\s\S]*Standard ticket · £5 paid/);
+  await step('My page shows the ticket and the community', async () => {
+    await page.click('a:has-text("Go to my page")');
+    await page.waitForSelector('.me-hello');
+    assert.match(await page.textContent('#tickets'), /Intro to JavaScript/);
+    assert.match(await page.textContent('#communities'), /Linthorpe Coders/);
     await shot('07-participant-dashboard');
   });
   await step('persistent login: reload keeps the participant signed in', async () => {
     await page.reload();
-    await page.waitForSelector('#accountSlot .account-label');
-    assert.match(await page.textContent('#accountSlot'), /Priya/);
+    await page.waitForSelector('#detailAccount .account-label');
+    assert.match(await page.textContent('#detailAccount'), /Priya/);
   });
-  await step('participant cannot open the organizer space', async () => {
-    await page.click('#organizerNav');
+  await step('participant homepage is personal; organizer pages are not offered', async () => {
+    await page.goto(BASE + '/index.html');
+    await page.waitForSelector('#welcomeStrip:not(.hidden) .ws-next-card');
+    assert.match(await page.textContent('#welcomeStrip'), /Hi Priya[\s\S]*YOUR NEXT EVENT[\s\S]*Intro to JavaScript/);
+    assert.ok(await page.isHidden('#heroSection'), 'visitor introduction hidden');
+    await page.goto(BASE + '/index.html#organizer');
     await page.waitForFunction(() => /signed in as a participant/.test(document.getElementById('toast').textContent));
+    assert.ok(await page.isHidden('#organizerView'));
   });
 
   console.log('\nEvent journey for a new visitor (requirement 8)');
@@ -307,7 +321,7 @@ function makePng(file, w, h) {
     await page.fill('#authPassword', 'Participate2');
     await page.click('#authSubmit');
     await page.waitForSelector('#joinThenRegister');
-    assert.match(await page.textContent('#eventAccess'), /STEP 1 OF 2/);
+    assert.match(await page.textContent('#eventAccess'), /Get a ticket · £5/);
     await page.click('#joinThenRegister');
     const eventUrl = page.url();
     await page.waitForSelector('#buyTicket');
@@ -356,9 +370,11 @@ function makePng(file, w, h) {
     await page.fill('#authEmail', 'priya@example.com');
     await page.fill('#authPassword', 'Participate1');
     await page.click('#authSubmit');
-    await page.waitForSelector('#registeredEvents .event-item');
-    assert.match(await page.textContent('#joinedCommunities'), /Linthorpe Coders/);
-    assert.match(await page.textContent('#registeredEvents'), /Intro to JavaScript/);
+    await page.waitForSelector('#welcomeStrip:not(.hidden) .ws-next-card');
+    await page.goto(BASE + '/me.html');
+    await page.waitForSelector('#communities');
+    assert.match(await page.textContent('#communities'), /Linthorpe Coders/);
+    assert.match(await page.textContent('#tickets'), /Intro to JavaScript/);
   });
 
 
@@ -447,12 +463,12 @@ function makePng(file, w, h) {
     await page.waitForSelector('.attendee.is-in:has-text("Priya Participant")');
     await shot('15-attendance');
   });
-  await step('participant sees "Rate it", rates the event and gets recommendations', async () => {
+  await step('participant sees "Rate it" on My page, rates the event and gets picks', async () => {
     await login('priya@example.com', 'Participate1');
-    await page.waitForSelector('#registeredEvents .event-item');
-    await page.waitForSelector('#recommendations .recommend-card');
-    assert.ok(await page.locator('#recommendations .recommend-card').count() >= 1);
-    await page.click('#registeredEvents .rate-link');
+    await page.goto(BASE + '/me.html');
+    await page.waitForSelector('.me-hello');
+    assert.ok(await page.locator('.me-pick').count() >= 1, 'picked for you');
+    await page.click('a:has-text("Rate it")');
     await page.waitForSelector('#feedbackForm');
     await page.click('[data-star="4"]');
     await page.fill('#feedbackComment', 'Lovely evening');
@@ -522,7 +538,8 @@ function makePng(file, w, h) {
     await page.click('#buyTicket');
     await payByCard();
     await page.waitForSelector('.qr-ticket svg');
-    assert.match(await page.textContent('#ticketCard'), /Early bird · £4\.80[\s\S]*£4\.80 paid \(promo STUDENT20\)/);
+    await page.waitForSelector('.going-hero');
+    assert.match(await page.textContent('#goingPage'), /Early bird ticket · £4\.80 paid/);
     await shot('20-e-ticket');
   });
   await step('organizer sees ticket sales by type and promo usage in analytics', async () => {
@@ -536,6 +553,7 @@ function makePng(file, w, h) {
   console.log('\nv5: QR tickets, check-in, promotion, sharing, waitlist, notifications, map');
   let qrCode = '';
   await step('homepage shows Trending / Featured / Deals with badges and a flash-sale countdown', async () => {
+    await page.evaluate(() => localStorage.clear()); // as a visitor (an organizer's home is their dashboard)
     await page.goto(BASE + '/');
     await page.waitForSelector('#promoGrid .event-card');
     await page.click('[data-promo-tab=deals]');
@@ -560,9 +578,9 @@ function makePng(file, w, h) {
     assert.match(qrCode, /^[a-f0-9]{24}$/);
     assert.match(await page.inputValue('.friend-link input'), /event\.html\?id=\d+&ref=[a-f0-9]{8}$/);
     await shot('31-qr-ticket');
-    await page.goto(BASE + '/#dashboard');
-    await page.waitForSelector('[data-ticket]');
-    await page.click('[data-ticket]');
+    await page.goto(BASE + '/tickets.html');
+    await page.waitForSelector('.ticket-entry');
+    await page.locator('.ticket-entry', { hasText: 'Open Evening' }).locator('[data-full]').click();
     await page.waitForSelector('#ticketModal .qr-ticket svg');
     await shot('32-ticket-modal');
     await page.keyboard.press('Escape');
@@ -766,12 +784,12 @@ function makePng(file, w, h) {
 
   console.log('\nResponsive layouts');
   for (const [label, width, height] of [['tablet', 820, 1180], ['mobile', 390, 844]]) {
-    await step(`${label} (${width}px): home, discovery, community, event, organizer — no horizontal overflow`, async () => {
+    await step(`${label} (${width}px): home, discovery, community, event, My page, welcome, ticket, organizer — no horizontal overflow`, async () => {
       const p = await ctx.newPage();
       await p.setViewportSize({ width, height });
-      await p.goto(BASE + '/');
+      await p.goto(BASE + '/offline.html');
       await p.evaluate(() => localStorage.clear()); // start as a visitor
-      await p.reload();
+      await p.goto(BASE + '/index.html#home');
       await p.waitForSelector('#homeEventGrid .event-card');
       await noOverflow(p); await shot(`08-${label}-home`, p);
       await p.click('#exploreBtn');
@@ -788,6 +806,16 @@ function makePng(file, w, h) {
       await p.goto(BASE + `/event.html?id=${await eventIdByName('Intro to JavaScript')}`);
       await p.waitForSelector('#eventContent h1');
       await noOverflow(p); await shot(`12-${label}-event`, p);
+      // v8 pages for a signed-in participant
+      const tk = (await (await fetch(BASE + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'priya@example.com', password: 'Participate1' }) })).json()).token;
+      await p.evaluate(t => localStorage.setItem('cc_token', t), tk);
+      for (const [url, sel, name] of [['/me.html', '.me-hello', 'me'], [communityUrl.replace('community.html', 'my-community.html'), '.member-hero', 'my-community'],
+        [`/going.html?event=${await eventIdByName('Intro to JavaScript')}`, '.going-hero', 'going'], ['/index.html#home', '#welcomeStrip:not(.hidden) .ws-next-card', 'participant-home']]) {
+        await p.goto(url.startsWith('http') ? url : BASE + url);
+        await p.waitForSelector(sel);
+        await noOverflow(p); await shot(`16-${label}-${name}`, p);
+      }
+      await p.evaluate(() => localStorage.clear());
       await p.goto(BASE + '/index.html');
       await p.evaluate(() => localStorage.clear());
       await p.reload();

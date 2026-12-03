@@ -23,6 +23,7 @@
         <h1>${esc(c.name)}</h1>
         <div class="detail-meta"><span>⌖ ${esc(c.town)}</span><span>👥 ${plural(c.member_count, 'member')}</span><span>📅 ${plural(c.upcoming_event_count, 'upcoming event')}</span>${c.organizer_name ? `<span>Organised by ${esc(c.organizer_name)}</span>` : ''}</div>
         <p class="detail-lead">${esc(c.description)}</p>
+        <div class="hero-cta" id="heroCta"></div>
         <section class="detail-section"><h2>Our story</h2><p class="detail-description">${esc(c.story || 'This community hasn\'t written its full story yet. Join to meet the members and find out more.')}</p></section>
         <section class="detail-section"><h2>Where to find us</h2><p>${esc(where || c.town)}</p><p><a class="map-link" href="${esc(mapUrl)}" target="_blank" rel="noopener">View on OpenStreetMap ↗</a></p></section>
       </div>`;
@@ -48,12 +49,18 @@
     } else if (u && u.role === 'organizer') {
       set('ORGANIZER ACCOUNT', 'Joining is for participant accounts', 'You are signed in as an organizer. Log out and use a participant account to join communities.', '<a class="outline-btn" href="index.html#organizer">Organizer dashboard</a>');
     } else if (c.joined) {
-      set('YOU\'RE A MEMBER', 'You are part of this community', 'You can now register for its events. You will find it in your participant dashboard.', '<a class="primary-btn" href="index.html#dashboard">My dashboard</a><button class="outline-btn" type="button" id="leaveCommunity">Leave community</button>');
+      set('YOU\'RE A MEMBER', 'You are part of this community', 'Open your community page to see its events and book a place.', `<a class="primary-btn" href="my-community.html?id=${c.id}">Open my community page</a><button class="outline-btn" type="button" id="leaveCommunity">Leave community</button>`);
       $('leaveCommunity').onclick = leave;
     } else {
-      set('FIND YOUR PEOPLE', 'Become part of the story', u ? 'Join this community to connect with members and take part in its activities and events.' : 'Exploring is free. Log in or create a participant account to join.', '<button id="joinCommunity" class="primary-btn" type="button">Join this community</button>');
-      $('joinCommunity').onclick = () => { if (!CC.user) { joinAfterLogin = true; Detail.auth.show('register'); } else join(); };
+      set('FIND YOUR PEOPLE', 'Become part of the story', u ? 'Join for free to book its events and hear about new ones.' : 'Joining is free. You need an account first; it takes one minute.', '<button id="joinCommunity" class="primary-btn" type="button">Join this community · Free</button>');
+      $('joinCommunity').onclick = startJoin;
     }
+    // The same main action at the top of the page, so nobody has to scroll to find it.
+    const top = $('heroCta');
+    if (!top) return;
+    if (c.joined && !c.is_owner) top.innerHTML = `<div class="member-banner"><span>✓ You are a member</span><a class="primary-btn" href="my-community.html?id=${c.id}">Open my community page →</a></div>`;
+    else if (!c.is_owner && !(u && u.role === 'organizer')) { top.innerHTML = '<button class="primary-btn big-btn" type="button" id="joinTop">Join this community · Free</button>'; $('joinTop').onclick = startJoin; }
+    else top.innerHTML = '';
   }
 
   async function load() {
@@ -71,17 +78,19 @@
     }
   }
 
+  function startJoin() {
+    if (!CC.user) { joinAfterLogin = true; Detail.auth.show('register'); $('communityAuth').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    else join();
+  }
   async function join() {
-    const btn = $('joinCommunity');
-    if (btn) btn.disabled = true;
+    ['joinCommunity', 'joinTop'].forEach(b => { if ($(b)) $(b).disabled = true; });
     try {
-      const d = await api(`/communities/${community.id}/join`, { method: 'POST' });
-      note(d.already_member ? d.message : `🎉 ${d.message} It now appears in your participant dashboard, and you can register for its events.`);
-      toast(d.message, 'success');
-      await load();
+      await api(`/communities/${community.id}/join`, { method: 'POST' });
+      // A page of its own that welcomes the new member and shows what to do next.
+      location.href = `my-community.html?id=${community.id}&new=1`;
     } catch (e) {
       note(e.message, 'error');
-      if (btn) btn.disabled = false;
+      ['joinCommunity', 'joinTop'].forEach(b => { if ($(b)) $(b).disabled = false; });
     }
   }
 

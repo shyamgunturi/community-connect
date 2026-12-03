@@ -6,6 +6,8 @@
   const p = CC.params();
 
   function show(o) {
+    // Paid tickets get the same clear "You're going" page as free ones.
+    if (o.ticket_code && o.event_id) { CC.referral.clear(o.event_id); location.replace(`going.html?event=${o.event_id}&paid=1`); return; }
     $('ticketCard').innerHTML = `<div class="detail-body ticket-confirm">
       <p class="eyebrow">PAYMENT RECEIVED</p>
       <h1>🎉 You're going!</h1>
@@ -15,14 +17,14 @@
       ${o.referral_code ? `<div class="friend-card"><div><p class="eyebrow">BRING A FRIEND</p><h3>Invite a friend — they get 10% off</h3><p>Share your personal link and get a notification when they book.</p></div>
         <div class="friend-link"><input readonly value="${esc(CC.referral.link(o.event_id, o.referral_code))}" aria-label="Your invite link"><button class="primary-btn" type="button" data-copy="${esc(CC.referral.link(o.event_id, o.referral_code))}">Copy</button></div>
         ${CC.shareBar(CC.referral.link(o.event_id, o.referral_code), `I'm going to ${o.event_name}! Come with me — this link gives you 10% off:`, { label: 'Send via' })}</div>` : ''}
-      <div class="detail-actions">${o.ticket_code ? '<button class="primary-btn" type="button" id="dlQr">⬇ Download QR ticket</button>' : ''}<a class="outline-btn" href="index.html#dashboard">View my events</a><a class="outline-btn" href="/api/events/${o.event_id}/calendar.ics" download>📅 Add to calendar</a><a class="outline-btn" href="event.html?id=${o.event_id}">Event page</a></div>
+      <div class="detail-actions">${o.ticket_code ? '<button class="primary-btn" type="button" id="dlQr">⬇ Download QR ticket</button>' : ''}<a class="outline-btn" href="tickets.html">My tickets</a><a class="outline-btn" href="/api/events/${o.event_id}/calendar.ics" download>📅 Add to calendar</a><a class="outline-btn" href="event.html?id=${o.event_id}">Event page</a></div>
     </div>`;
     const dl = document.getElementById('dlQr');
     if (dl) dl.onclick = () => CC.downloadQr(o.ticket_code, o.event_name);
     CC.referral.clear(o.event_id);
   }
   function fail(text) {
-    $('ticketCard').innerHTML = `<div class="detail-body"><p class="eyebrow">PAYMENT</p><h1>We couldn't confirm this payment</h1><p class="detail-description">${esc(text)}</p><a class="primary-btn" href="index.html#dashboard">My dashboard</a></div>`;
+    $('ticketCard').innerHTML = `<div class="detail-body"><p class="eyebrow">PAYMENT</p><h1>We couldn't confirm this payment</h1><p class="detail-description">${esc(text)}</p><a class="primary-btn" href="me.html">My page</a></div>`;
   }
 
   (async () => {

@@ -5,11 +5,11 @@
  * - With no connection and no saved copy, pages fall back to offline.html, which links to My tickets.
  */
 'use strict';
-const VERSION = 'cc-v7-1';
+const VERSION = 'cc-v8-1';
 const SHELL = [
-  '/', '/index.html', '/event.html', '/community.html', '/tickets.html', '/offline.html',
-  '/styles.css', '/detail-pages.css', '/v5.css', '/v7.css',
-  '/js/common.js', '/js/qr.js', '/js/extras.js', '/js/v7.js', '/js/detail-shared.js', '/js/tickets-page.js',
+  '/', '/index.html', '/event.html', '/community.html', '/tickets.html', '/offline.html', '/me.html', '/my-community.html', '/going.html',
+  '/styles.css', '/detail-pages.css', '/v5.css', '/v7.css', '/v8.css',
+  '/js/common.js', '/js/qr.js', '/js/extras.js', '/js/v7.js', '/js/roles.js', '/js/me-page.js', '/js/my-community-page.js', '/js/going-page.js', '/js/detail-shared.js', '/js/tickets-page.js',
   '/js/app.js', '/js/charts.js', '/js/event-page.js', '/js/community-page.js',
   '/images/community-fallback.svg', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/favicon-32.png'

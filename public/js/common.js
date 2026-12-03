@@ -46,13 +46,14 @@
     return data;
   }
 
-  const sessionChanged = () => setTimeout(() => window.dispatchEvent(new CustomEvent('cc:session')), 0);
+  const sessionChanged = () => setTimeout(() => { window.dispatchEvent(new CustomEvent('cc:session')); window.dispatchEvent(new CustomEvent('cc:user')); }, 0);
   function setSession(newToken, user) { token = newToken; currentUser = user; store.set(TOKEN_KEY, newToken); sessionChanged(); }
   function clearSession() { token = null; currentUser = null; store.remove(TOKEN_KEY); sessionChanged(); }
   async function loadUser() {
     if (!token) { currentUser = null; return null; }
     try { currentUser = (await api('/auth/me')).user; }
     catch (e) { if (e.status === 401 || e.code === 'ACCOUNT_SUSPENDED') clearSession(); else throw e; currentUser = null; }
+    setTimeout(() => window.dispatchEvent(new CustomEvent('cc:user')), 0); // lets the menu show the right links for this role
     return currentUser;
   }
 

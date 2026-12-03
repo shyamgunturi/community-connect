@@ -1,0 +1,162 @@
+/* Community Connect v8: easier for new people.
+   Welcome page after joining, "You're going" page, My page, role-based menu, personal homepage, organizer getting-started. */
+
+/* The old dashboard at the bottom of the explore page is replaced by My page (me.html). */
+#dashboardSection{display:none!important}
+
+/* Bigger, easier buttons on the new pages */
+.member-shell .primary-btn,.going-shell .primary-btn,.me-shell .primary-btn,.welcome-strip .primary-btn,.org-start .primary-btn,.big-btn{min-height:48px;font-size:14px;padding:13px 20px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+.member-shell .outline-btn,.going-shell .outline-btn,.me-shell .outline-btn,.welcome-strip .outline-btn,.org-start .outline-btn{min-height:44px;font-size:13px;padding:11px 16px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.big-fact{font-size:15px;font-weight:600;color:var(--ink);margin:4px 0}
+.text-link{color:var(--teal);font-weight:800;font-size:13px;text-decoration:none}
+.text-link:hover{text-decoration:underline}
+.member-shell,.going-shell,.me-shell{max-width:980px;display:grid;gap:22px}
+
+/* Shared "steps" list: numbered circles, done steps ticked, the next step highlighted */
+.next-steps{background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px}
+.next-steps h2{font:800 22px/1.2 Manrope,sans-serif;margin:0 0 16px;color:var(--ink)}
+.next-steps ol,.org-steps{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.next-steps li,.org-steps li{display:grid;grid-template-columns:44px 1fr auto;gap:14px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:#fff}
+.next-steps li strong,.org-steps li strong{display:block;font-size:16px;color:var(--ink)}
+.next-steps li small,.org-steps li small{display:block;font-size:13px;color:var(--muted);margin-top:2px;line-height:1.45}
+.step-num{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font:800 17px Manrope,sans-serif;background:#eef3f1;color:#4e625d}
+li.is-done .step-num{background:#1d7a4a;color:#fff}
+li.is-done strong{color:#4e625d}
+li.is-next{border-color:var(--teal);background:#f2f9f6;box-shadow:0 0 0 3px #176b6214}
+li.is-next .step-num{background:var(--teal);color:#fff}
+.next-steps .optional{font-style:normal;font-weight:600;font-size:12px;color:var(--muted)}
+
+/* ---------- My community page (after joining) ---------- */
+.member-hero{position:relative;border-radius:24px;overflow:hidden;min-height:260px;display:flex;align-items:flex-end;background:#183532}
+.member-hero-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.member-hero::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,30,28,.05) 20%,rgba(10,30,28,.82))}
+.member-hero-text{position:relative;z-index:1;padding:28px;color:#fff}
+.member-hero-text h1{font:800 clamp(28px,4.5vw,42px)/1.1 Manrope,sans-serif;margin:8px 0;letter-spacing:-1px}
+.member-hero-text p{margin:0;font-size:15px;opacity:.95}
+.member-badge{display:inline-block;background:#fff;color:#1d6b43!important;font-weight:800;font-size:13px!important;border-radius:999px;padding:6px 12px;opacity:1!important}
+.member-hero.is-new .member-badge{background:#f1c99a;color:#5b3200!important}
+.member-section-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:12px}
+.member-section-head h2{font:800 24px/1.2 Manrope,sans-serif;margin:0;color:var(--ink)}
+.member-event-list{display:grid;gap:14px}
+.member-event{display:grid;grid-template-columns:64px 180px 1fr;gap:18px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px}
+.member-event.is-going{border-color:#9fd3b6;background:#f6fcf8}
+.member-event-photo{width:180px;height:128px;object-fit:cover;border-radius:12px}
+.member-event-body h3{font:800 19px/1.25 Manrope,sans-serif;margin:0 0 6px}
+.member-event-body h3 a{color:var(--ink);text-decoration:none}
+.member-event-tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+.member-event-tags span{font-size:12px;font-weight:700;background:#eef3f1;color:#33504a;border-radius:999px;padding:4px 10px}
+.member-event-tags .price-tag{background:#183532;color:#fff}
+.member-event-tags .price-tag.is-free{background:#1d7a4a}
+.going-btn{background:#1d7a4a!important}
+.me-date{width:60px;border-radius:12px;background:var(--mint);text-align:center;padding:8px 0;color:var(--teal)}
+.me-date b{display:block;font:800 22px/1 Manrope,sans-serif}
+.me-date small{display:block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1px;margin-top:3px}
+.big-empty{padding:28px}
+.member-about{display:grid;grid-template-columns:1.4fr 1fr;gap:28px}
+.member-about h2{font:800 20px Manrope,sans-serif;margin:0 0 8px}
+.member-footer-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.member-footer-actions .danger-link{font-size:13px}
+.hero-cta{margin:18px 0 4px}
+.member-banner{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:#eef8f2;border:1px solid #b9e0c8;border-radius:14px;padding:12px 14px}
+.member-banner span{font-weight:800;color:#1d6b43;font-size:15px}
+.member-banner .primary-btn{text-decoration:none}
+
+/* ---------- You're going ---------- */
+.going-hero{text-align:center;background:linear-gradient(180deg,#eef8f2,#fff);border:1px solid #cfe9da;border-radius:24px;padding:32px 22px}
+.going-check{width:72px;height:72px;border-radius:50%;background:#1d7a4a;color:#fff;font:800 38px/72px Manrope,sans-serif;margin:0 auto 14px}
+.going-hero h1{font:800 clamp(26px,4vw,38px)/1.15 Manrope,sans-serif;margin:6px 0 8px;color:var(--ink);letter-spacing:-.8px}
+.going-sub{font-size:16px;color:#33504a;margin:0}
+.going-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.going-facts>div{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:3px}
+.going-facts span{font-size:22px}
+.going-facts small{font-size:11px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted)}
+.going-facts strong{font-size:16px;color:var(--ink)}
+.going-facts .map-link{font-size:13px;margin-top:4px}
+
+/* ---------- My page ---------- */
+.me-hello h1{font:800 clamp(30px,4.5vw,42px)/1.1 Manrope,sans-serif;margin:4px 0 8px;color:var(--ink);letter-spacing:-1px}
+.me-hello p{font-size:16px;color:#33504a;margin:0}
+.me-next,.ws-next-card{display:grid;grid-template-columns:220px 1fr;gap:20px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:20px;padding:16px}
+.me-next-photo,.ws-next-photo{width:220px;height:160px;object-fit:cover;border-radius:14px}
+.me-next h2,.ws-next-card h2{font:800 22px/1.2 Manrope,sans-serif;margin:0 0 6px;color:var(--ink)}
+.me-section{display:block}
+.me-ticket-list{display:grid;gap:10px}
+.me-ticket{display:grid;grid-template-columns:60px 1fr auto;gap:14px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.me-ticket-body strong{display:block;font-size:16px}
+.me-ticket-body strong a{color:var(--ink);text-decoration:none}
+.me-ticket-body small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.me-community-grid,.me-pick-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.me-community,.me-pick{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden;text-decoration:none;color:var(--ink);transition:transform .15s,box-shadow .15s}
+.me-community:hover,.me-pick:hover{transform:translateY(-2px);box-shadow:0 12px 26px #183a3414}
+.me-community-photo,.me-pick-photo{width:100%;height:150px;object-fit:cover}
+.me-community-body,.me-pick>span{display:flex;flex-direction:column;gap:4px;padding:14px 16px 16px}
+.me-community-body small,.me-pick small{font-size:12px;color:var(--muted);font-weight:700}
+.me-community-body strong,.me-pick strong{font:800 18px/1.25 Manrope,sans-serif}
+.me-community-body>span{font-size:13px;color:#33504a}
+.me-community-body em{font-style:normal;font-weight:800;color:var(--teal);margin-top:6px}
+.me-pick em{font-style:normal;font-size:12px;font-weight:700;color:#245c50}
+.me-pick b{font-size:13px;color:var(--ink)}
+
+/* ---------- Participant homepage welcome ---------- */
+.welcome-strip{display:grid;grid-template-columns:1fr;gap:18px;padding-top:36px}
+.ws-hello h1{font:800 clamp(30px,4.5vw,44px)/1.1 Manrope,sans-serif;margin:4px 0 6px;color:var(--ink);letter-spacing:-1px}
+.ws-hello p{margin:0;font-size:16px;color:#33504a}
+.ws-next-card.ws-empty{grid-template-columns:1fr;background:#f2f9f6;border-color:#cfe5dc}
+.ws-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ws-tile{display:flex;flex-direction:column;gap:2px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 18px;text-decoration:none;color:var(--ink);transition:border-color .15s,box-shadow .15s}
+.ws-tile:hover{border-color:var(--teal);box-shadow:0 8px 20px #176b6214}
+.ws-ico{font-size:26px;margin-bottom:6px}
+.ws-tile strong{font-size:16px}
+.ws-tile small{font-size:13px;color:var(--muted)}
+
+/* ---------- Organizer: getting started ---------- */
+.org-start{background:#fff;border:1px solid var(--line);border-radius:20px;padding:22px;margin:0 0 20px}
+.org-start-head h3{font:800 21px/1.25 Manrope,sans-serif;margin:0 0 14px;color:var(--ink)}
+.org-start-head .eyebrow{margin-bottom:6px}
+
+/* ---------- menu ---------- */
+.top-nav a[aria-current="page"]{color:var(--teal)}
+
+@media (max-width:760px){
+  .member-event{grid-template-columns:56px 1fr}
+  .member-event-photo{display:none}
+  .member-about{grid-template-columns:1fr;gap:16px}
+  .going-facts{grid-template-columns:1fr}
+  .me-next,.ws-next-card{grid-template-columns:1fr}
+  .me-next-photo,.ws-next-photo{width:100%;height:170px}
+  .me-ticket{grid-template-columns:52px 1fr}
+  .me-ticket>.primary-btn,.me-ticket>.outline-btn{grid-column:1/-1}
+  .next-steps li,.org-steps li{grid-template-columns:40px 1fr}
+  .next-steps li>.primary-btn,.next-steps li>.outline-btn,.org-steps li>.primary-btn,.org-steps li>.outline-btn,.next-steps li>a,.org-steps li>a{grid-column:1/-1}
+  .ws-actions{grid-template-columns:1fr}
+  .ws-tile{flex-direction:row;align-items:center;gap:12px}
+  .ws-ico{margin:0}
+  .member-hero{min-height:220px}
+  .member-hero-text{padding:20px}
+  .member-footer-actions{flex-direction:column;align-items:stretch}
+}
+
+/* The menu is links on every page now: keep them visible on phones, wrapping onto two lines if needed */
+@media (max-width:760px){
+  .site-header .top-nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px}
+  .site-header .top-nav a{display:inline-block!important;font-size:13px;padding:6px 2px}
+}
+.plain-card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px}
+.plain-card>h1{font:800 clamp(26px,4vw,34px)/1.15 Manrope,sans-serif;margin:4px 0 10px;color:var(--ink)}
+.plain-card>h2,.plain-card .member-about h2{font:800 22px/1.2 Manrope,sans-serif;margin:0 0 12px;color:var(--ink)}
+.plain-card .friend-card{margin:0}
+.member-footer-actions{justify-content:flex-start}
+.member-footer-actions .danger-link{margin-left:auto}
+@media (max-width:760px){.plain-card{padding:18px}.member-footer-actions .danger-link{margin-left:0}}
+.welcome-strip{max-width:1160px;margin:0 auto;padding:40px 0 24px;box-sizing:border-box}
+.ws-next-card .detail-actions,.me-next .detail-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+@media (max-width:1240px){.welcome-strip{padding-left:5%;padding-right:5%}}
+.for-you{max-width:1160px;margin-left:auto;margin-right:auto;box-sizing:border-box}
+@media (max-width:1240px){.for-you{padding-left:5%;padding-right:5%}}
+
+/* Tablets: the menu gets its own row under the logo and account buttons, so nothing is pushed off screen */
+@media (max-width:1180px){
+  .site-header{flex-wrap:wrap;height:auto;min-height:68px;padding-top:10px;padding-bottom:6px;row-gap:4px}
+  .site-header .top-nav{order:3;width:100%;justify-content:center;margin:0;border-top:1px solid #f0f2ee;padding-top:4px}
+  .site-header .header-account{margin-left:auto}
+}

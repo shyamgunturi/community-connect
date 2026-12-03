@@ -8,7 +8,7 @@
     const slot = $('detailAccount');
     const u = CC.user;
     if (u) {
-      slot.innerHTML = `<span class="account-label">Hi, ${esc(u.name.split(' ')[0])} <small class="role-badge">${esc(u.role)}</small></span><a class="outline-btn" href="${u.role === 'admin' ? 'admin.html' : 'index.html#dashboard'}">${u.role === 'admin' ? 'Admin dashboard' : 'My dashboard'}</a><button class="outline-btn" type="button" id="detailLogout">Log out</button>`;
+      slot.innerHTML = `<span class="account-label">Hi, ${esc(u.name.split(' ')[0])} <small class="role-badge">${esc(u.role)}</small></span><a class="outline-btn" href="${({ admin: 'admin.html', organizer: 'index.html#organizer', participant: 'me.html' })[u.role]}">${({ admin: 'Admin dashboard', organizer: 'My dashboard', participant: 'My page' })[u.role]}</a><button class="outline-btn" type="button" id="detailLogout">Log out</button>`;
       $('detailLogout').onclick = () => { CC.clearSession(); toast('You have logged out.'); renderAccount(onChange); onChange?.(); };
     } else {
       slot.innerHTML = '<button class="outline-btn" type="button" id="detailLogin">Log in</button>';

@@ -69,7 +69,7 @@
     if (e.is_past) return setAccess('EVENT FINISHED', 'This event has already taken place', e.registered ? 'Thanks for registering. Ratings open once the organizer records attendance.' : 'Explore upcoming events from this and other communities.', '<a class="primary-btn" href="index.html#events">See upcoming events</a>');
     if (e.is_owner) return setAccess('YOUR EVENT', 'You are organising this event', `${plural(e.registration_count, 'person', 'people')} registered so far.`, '<a class="primary-btn" href="index.html#organizer">Open organizer dashboard</a>');
     if (!u) {
-      setAccess('TAKE PART', e.price_pence ? 'Get your ticket' : 'Register for this event', `${e.price_pence ? `Tickets from ${money(e.current_price_pence)}. ` : ''}Log in or create a free participant account. You will join ${e.community_name} and then ${e.price_pence ? 'buy your ticket' : 'register'}.`, `<button class="primary-btn" type="button" id="startRegister">Log in / Register to ${e.price_pence ? 'buy a ticket' : 'take part'}</button>`);
+      setAccess('TAKE PART', e.price_pence ? 'Get your ticket' : 'Book your free place', `${e.price_pence ? `Tickets from ${money(e.current_price_pence)}. ` : 'It is free. '}You need a free account first. It takes one minute.`, `<button class="primary-btn" type="button" id="startRegister">${e.price_pence ? 'Log in or sign up to get a ticket' : 'Log in or sign up to book'}</button>`);
       $('startRegister').onclick = () => Detail.auth.show('register');
       return;
     }
@@ -77,7 +77,10 @@
     if (e.under_review && !e.registered) return setAccess('UNDER REVIEW', 'Bookings are paused', 'This event is being reviewed by the Community Connect team, so it is not taking bookings right now.', `<a class="outline-btn" href="index.html#events">See other events</a>`);
     if (u.role === 'organizer') return setAccess('ORGANIZER ACCOUNT', 'Event registration is for participants', 'You are signed in as an organizer. Log out and use a participant account to register for events.', '<a class="outline-btn" href="index.html#organizer">Organizer dashboard</a>');
     if (!e.is_member) {
-      setAccess('STEP 1 OF 2', `Join ${e.community_name}`, 'Events are run by communities. Join this community first, then register for the event.', `<button class="primary-btn" type="button" id="joinThenRegister">Join ${esc(e.community_name)}</button><a class="outline-btn" href="community.html?id=${e.community_id}">Read its story</a>`);
+      // One step: joining the community and booking happen together.
+      setAccess(e.price_pence ? 'GET YOUR TICKET' : 'BOOK YOUR PLACE', e.price_pence ? `Get a ticket · ${money(e.current_price_pence)}` : 'Book your free place',
+        `This event is run by ${e.community_name}. Booking also makes you a member, so you will hear about its next events.`,
+        `<button class="primary-btn" type="button" id="joinThenRegister">${e.price_pence || e.is_full ? `Join ${esc(e.community_name)} and continue` : 'Book my place · Free'}</button><a class="outline-btn" href="community.html?id=${e.community_id}">About ${esc(e.community_name)}</a>`);
       $('joinThenRegister').onclick = joinCommunity;
       return;
     }
@@ -110,14 +113,14 @@
     }
     if (!e.registered && e.price_pence) return renderTickets();
     if (!e.registered) {
-      setAccess('STEP 2 OF 2', 'Register for this event', `You are a member of ${e.community_name}. Reserve your place below.`, '<button class="primary-btn" type="button" id="registerForEvent">Register for event</button>');
+      setAccess('BOOK YOUR PLACE', 'Book your free place', `It is free. Tap the button and your ticket is ready.`, '<button class="primary-btn" type="button" id="registerForEvent">Book my place · Free</button>');
       $('registerForEvent').onclick = register;
       return;
     }
     const paid = t && t.payment_status === 'paid';
     setAccess('YOU\'RE GOING', t && t.checked_in ? '✓ You are checked in — enjoy!' : paid ? '✓ You have a ticket' : '✓ You are registered',
       paid ? `${ticketLabel(t.ticket_type)} ticket · ${money(t.amount_pence)} paid. Show the QR code below at the door. For refunds, contact the organizer.` : 'Your place is saved. Show the QR code below at the door to check in.',
-      `<a class="primary-btn" href="index.html#dashboard">View my events</a>${CC.calendarMenu(e)}${paid ? '' : '<button class="outline-btn" type="button" id="cancelRegistration">Cancel registration</button>'}`);
+      `<a class="primary-btn" href="going.html?event=${e.id}">🎟 My ticket</a>${CC.calendarMenu(e)}${paid ? '' : '<button class="outline-btn" type="button" id="cancelRegistration">Cancel registration</button>'}`);
     $('cancelRegistration')?.addEventListener('click', cancel);
     const tk = CC.ticketFromEvent(e);
     if (tk) {
@@ -239,14 +242,18 @@
   }
   const joinCommunity = () => act(async () => {
     const d = await api(`/communities/${event.community_id}/join`, { method: 'POST' });
-    note(`${d.message} Now complete step 2 to register for the event.`);
+    // Free event with places left: book straight away and show the ticket. Paid or full: show the ticket choices / waitlist.
+    if (!event.price_pence && !event.is_full) {
+      await api(`/events/${event.id}/register`, { method: 'POST' });
+      location.href = `going.html?event=${event.id}`;
+      return;
+    }
+    note(`✓ ${d.message} Now choose your ticket below.`);
     await load();
   }, 'joinThenRegister');
   const register = () => act(async () => {
-    const d = await api(`/events/${event.id}/register`, { method: 'POST' });
-    note(`🎉 ${d.message} on ${formatDate(event.event_date)} at ${event.event_time}. It now appears in your participant dashboard.`);
-    toast(d.message, 'success');
-    await load();
+    await api(`/events/${event.id}/register`, { method: 'POST' });
+    location.href = `going.html?event=${event.id}`;
   }, 'registerForEvent');
   const cancel = () => act(async () => {
     if (!confirm('Cancel your registration for this event?')) { $('cancelRegistration').disabled = false; return; }

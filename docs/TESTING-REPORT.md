@@ -1,6 +1,6 @@
 # Community Connect — Testing report
 
-Date: 27 November 2026 · Version 7.0.0 (moderation, For you, installable app, add to calendar) — first issued 6 November 2026
+Date: 27 November 2026 · Version 8.0.0 (easier for new users) — v7 moderation, For you, installable app, add to calendar — first issued 6 November 2026
 
 ## Summary
 
@@ -34,6 +34,17 @@ npm start                   # then open http://localhost:3000 and http://localho
 Then check live location search by hand: type `Middles`, `TS1 3BX` and `Leeds` in the discovery search box.
 
 ---
+
+## Version 8 — easier for new users
+
+| Change | Browser test |
+|---|---|
+| Menus by role | ✅ visitor, participant and organizer each see exactly their own menu; a participant opening the organizer area and an organizer opening the explore area are sent back to their own pages |
+| Join → welcome page | ✅ join button at the top of the community page → sign up → "Welcome to Linthorpe Coders, Priya!" with next steps and events |
+| Booking → "You're going" | ✅ paid ticket from the community page → payment → "You're going to Intro to JavaScript!" with the QR code and "On the day"; one-step "Get a ticket" for a new visitor |
+| My page | ✅ shows the ticket, the community, events picked for you and "Rate it" |
+| Personal homepage | ✅ "Hi Priya" with the next event; visitor introduction hidden |
+| Phone and tablet | ✅ My page, community welcome page, ticket page and participant homepage have no sideways scrolling at 390 px and 820 px |
 
 ## Version 7 — moderation, For you, installable app, add to calendar
 

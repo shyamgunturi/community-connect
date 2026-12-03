@@ -74,6 +74,22 @@ Suggested demo:
 3. **Participant** — *Events* → open your event → *Log in / Register to take part* → create a participant account → **Join** (step 1) → **Register** (step 2). *My dashboard* shows the community and the event.
 4. **Persistence** — stop the server (Ctrl+C), `npm start` again, log in: everything is still there.
 
+## What's new in v8 — easier for new users
+
+v8 is about user experience: every person sees only what they need, and joining or booking ends on a clear page of its own.
+
+| Change | What the user sees |
+|---|---|
+| **Welcome page after joining** (`my-community.html?id=`) | Joining a community opens its own page: "Welcome to Weekend Run Club, Amina!", three steps for what happens next (joined ✓ → book an event → show your ticket at the door), the community's events as big cards with one button each ("Book my place · Free", "Get a ticket · £3", "You're going · Show ticket"), where it meets, invite a friend, leave. Members opening the public page see "✓ You are a member" at the top. |
+| **Join button at the top** | The community page has "Join this community · Free" right under the description, so nobody scrolls to find it. |
+| **One-step booking** | A non-member on an event page taps one button: free events → "Book my place · Free" (joins and books in one go); paid events → "Join and continue" then choose a ticket. No more "Step 1 of 2". |
+| **"You're going" page** (`going.html?event=`) | After every booking (free or paid): a big tick, the event name, when / where / community in large type, the QR ticket, "On the day" in three steps, add to calendar, invite a friend. |
+| **My page** (`me.html`) | Replaces the small dashboard at the bottom of the explore page: greeting, "Your first steps" for new people, the next event with "Show my ticket", my tickets, my communities as photo cards, events picked for you, past events to rate. New participants land here after signing up. |
+| **Menus by role** (`js/roles.js`, on every page) | Visitor: Home · Explore · Events · For organizers. Participant: Home · Explore · Events · My communities · My tickets (no organizer links). Organizer: Dashboard · My communities · My events · Scan tickets · Analytics (no participant links). Admin: Admin dashboard · Moderation. |
+| **Personal homepage** | A signed-in participant's homepage starts with "Hi Amina 👋", their next event and three big shortcuts; the introduction for visitors is hidden. An organizer's home is their dashboard. |
+| **Organizer getting started** | New organizers see three steps on their dashboard (create your community → publish your first event → share it and scan tickets), ticked off as they go. |
+| **Plain words, bigger buttons** | Buttons say what happens ("Book my place · Free", "Show my ticket"); main buttons are at least 48 px tall; the menu stays visible on phones and wraps on tablets. |
+
 ## What's new in v7 — moderation, "For you", installable app, add to calendar
 
 | Feature | Where | How it works |

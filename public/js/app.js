@@ -34,10 +34,9 @@
     const user = CC.user;
     const slot = $('accountSlot');
     if (user) {
-      slot.innerHTML = `<span class="account-label">Hi, ${esc(user.name.split(' ')[0])} <small class="role-badge">${esc(user.role)}</small></span><button class="outline-btn" id="dashboardBtn" type="button">My dashboard</button><button class="outline-btn" id="logoutBtn" type="button">Log out</button>`;
+      slot.innerHTML = `<span class="account-label">Hi, ${esc(user.name.split(' ')[0])} <small class="role-badge">${esc(user.role)}</small></span><button class="outline-btn" id="dashboardBtn" type="button">${({ admin: 'Admin dashboard', organizer: 'My dashboard', participant: 'My page' })[user.role]}</button><button class="outline-btn" id="logoutBtn" type="button">Log out</button>`;
       $('logoutBtn').onclick = logout;
-      $('dashboardBtn').onclick = () => user.role === 'admin' ? (location.href = 'admin.html') : openView(user.role, { scrollTo: user.role === 'participant' ? 'dashboardSection' : null });
-      if (user.role === 'admin') $('dashboardBtn').textContent = 'Admin dashboard';
+      $('dashboardBtn').onclick = () => user.role === 'admin' ? (location.href = 'admin.html') : user.role === 'participant' ? (location.href = 'me.html') : openView('organizer');
       $('getStartedBtn').classList.add('hidden');
     } else {
       slot.innerHTML = '<button class="outline-btn" id="loginBtn" type="button">Log in</button>';
@@ -82,7 +81,9 @@
     toast(mode === 'register' ? `Welcome to Community Connect, ${data.user.name.split(' ')[0]}!` : `Welcome back, ${data.user.name.split(' ')[0]}.`, 'success');
     if (data.user.role === 'admin') { location.href = 'admin.html'; return; }
     if (next) await next(data.user);
-    else await openView(data.user.role);
+    // New participants get a short "first steps" page; returning ones land on their own homepage.
+    else if (data.user.role === 'participant') { if (mode === 'register') location.href = 'me.html?welcome=1'; else goHome(); }
+    else await openView('organizer');
   }
   function closeAuth() { $('authModal').classList.add('hidden'); state.pendingAction = null; }
 
@@ -124,11 +125,15 @@
     document.querySelectorAll('.home-section').forEach(s => s.classList.toggle('hidden', view !== 'home'));
     $('participantView').classList.toggle('hidden', view !== 'participant');
     $('organizerView').classList.toggle('hidden', view !== 'organizer');
-    document.querySelectorAll('.top-nav .active').forEach(a => a.classList.remove('active'));
-    ({ home: $('homeNav'), participant: $('participantNav'), organizer: $('organizerNav') })[view]?.classList.add('active');
+    // Visitors see the introduction; a signed-in participant sees their own welcome instead.
+    const r = CC.user?.role;
+    document.querySelectorAll('.visitor-only').forEach(s => s.classList.toggle('hidden', view !== 'home' || !!r));
+    document.querySelectorAll('.participant-only').forEach(s => s.classList.toggle('hidden', view !== 'home' || r !== 'participant'));
+    CC.renderMenu?.();
   }
 
   function goHome() {
+    if (CC.user?.role === 'organizer') return openView('organizer'); // an organizer's home is their dashboard
     showSections('home');
     setHash('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -139,13 +144,15 @@
     const user = CC.user;
     if (user && user.role === 'admin') { location.href = 'admin.html'; return; }
     if (user && user.role !== role) {
-      toast(`You're signed in as ${user.role === 'organizer' ? 'an organizer' : 'a participant'}. Log out to use the ${role} space.`);
+      toast(user.role === 'participant'
+        ? 'You are signed in as a participant. To run a community, log out and create an organizer account.'
+        : 'You are signed in as an organizer, so you see your organizer pages.');
       role = user.role;
     }
     showSections(role);
     if (role === 'participant') {
-      setHash(scrollTo === 'eventsSection' ? 'events' : scrollTo === 'dashboardSection' ? 'dashboard' : 'discover');
-      await Promise.all([loadCommunities(), loadPublicEvents(), loadParticipantDashboard()]);
+      setHash(scrollTo === 'eventsSection' ? 'events' : 'discover');
+      await Promise.all([loadCommunities(), loadPublicEvents()]);
     } else {
       setHash('organizer');
       await loadOrganizer();
@@ -215,7 +222,34 @@
   }
   window.addEventListener('cc:session', () => { if (state.view === 'home' || !state.view) loadForYou(); else $('forYou')?.classList.add('hidden'); });
 
+  // Personal welcome at the top of the homepage for a signed-in participant.
+  async function loadWelcomeStrip() {
+    const u = CC.user;
+    if (!u || u.role !== 'participant') return;
+    $('wsTitle').textContent = `Hi ${u.name.split(' ')[0]} 👋`;
+    try {
+      const [{ events }, { communities }] = await Promise.all([api('/participant/events'), api('/participant/communities')]);
+      const upcoming = events.filter(e => !e.is_past && !e.is_cancelled && e.my_ticket && e.my_ticket.payment_status !== 'pending')
+        .sort((a, b) => (a.event_date + a.event_time).localeCompare(b.event_date + b.event_time));
+      const next = upcoming[0];
+      $('wsEyebrow').textContent = 'WELCOME BACK';
+      $('wsText').textContent = next ? `You have ${plural(upcoming.length, 'event')} coming up.`
+        : communities.length ? `You are in ${plural(communities.length, 'community', 'communities')}. Book an event to get your ticket.` : 'Start by finding a community near you. It only takes a minute.';
+      $('wsNext').innerHTML = next ? `<article class="ws-next-card">
+          ${photo(next.image_url || next.community_image_url, next.name, 'ws-next-photo')}
+          <div><p class="eyebrow">YOUR NEXT EVENT</p><h2>${esc(next.name)}</h2>
+            <p class="ws-when">📅 ${esc(formatDate(next.event_date))} · ${esc(next.event_time)}</p><p class="ws-where">📍 ${esc(next.venue)}</p>
+            <div class="detail-actions"><button class="primary-btn" type="button" id="wsTicket">🎟 Show my ticket</button><a class="outline-btn" href="event.html?id=${next.id}">Event details</a></div></div></article>`
+        : `<article class="ws-next-card ws-empty"><div><p class="eyebrow">${communities.length ? 'NEXT STEP' : 'START HERE'}</p><h2>${communities.length ? 'Book your first event' : 'Find your first community'}</h2>
+            <p>${communities.length ? 'Open one of your communities and pick an event. Free events take one tap.' : 'Search by town or postcode, join a group you like, then book one of its events.'}</p>
+            <div class="detail-actions">${communities.length ? `<a class="primary-btn" href="my-community.html?id=${communities[0].id}">Open ${esc(communities[0].name)}</a>` : '<a class="primary-btn" href="index.html#discover">🔍 Find a community near me</a>'}</div></div></article>`;
+      $('wsTicket')?.addEventListener('click', () => CC.openTicket(CC.ticketFromEvent(next)));
+      CC.saveTickets(events, u);
+    } catch { $('wsNext').innerHTML = ''; }
+  }
+
   async function loadHomeEvents() {
+    loadWelcomeStrip();
     loadForYou();
     loadHomePromo();
     const grid = $('homeEventGrid');
@@ -494,8 +528,30 @@
     $('eventSubmit').textContent = preview ? 'Create an organizer account to publish' : (state.editingEventId ? 'Save event changes' : 'Publish event');
   }
 
+  /** "Getting started" for a new organizer: three plain steps, ticked off as they are done. */
+  function renderOrgStart(communities, events) {
+    const box = $('orgStart');
+    const steps = [
+      { done: communities.length > 0, title: 'Create your community', text: 'Give it a name, a photo and a short story so people know what it is about.', panel: 'createCommunityPanel', btn: 'Create community' },
+      { done: events.length > 0, title: 'Publish your first event', text: 'Pick a date, time and place. Make it free or set a ticket price.', panel: 'createEventPanel', btn: 'Publish an event' },
+      { done: events.some(e => (e.registration_count || 0) > 0), title: 'Share it and welcome people', text: 'Send the event link to friends. On the day, scan each ticket\'s QR code at the door.', href: 'checkin.html', btn: 'Open ticket scanner' }
+    ];
+    const left = steps.filter(x => !x.done).length;
+    if (!left) { box.classList.add('hidden'); return; }
+    const nextIdx = steps.findIndex(x => !x.done);
+    box.classList.remove('hidden');
+    box.innerHTML = `<div class="org-start-head"><p class="eyebrow">GETTING STARTED</p><h3>${left === 3 ? `Welcome, ${esc(CC.user.name.split(' ')[0])}! Three easy steps to your first event` : `${left} step${left === 1 ? '' : 's'} to go`}</h3></div>
+      <ol class="org-steps">${steps.map((x, i) => `<li class="${x.done ? 'is-done' : i === nextIdx ? 'is-next' : ''}">
+        <span class="step-num" aria-hidden="true">${x.done ? '✓' : i + 1}</span>
+        <div><strong>${x.title}</strong><small>${x.done ? 'Done' : x.text}</small></div>
+        ${x.done ? '' : x.href ? `<a class="${i === nextIdx ? 'primary-btn' : 'outline-btn'}" href="${x.href}">${x.btn}</a>` : `<button type="button" class="${i === nextIdx ? 'primary-btn' : 'outline-btn'}" data-panel-link="${x.panel}">${x.btn}</button>`}
+      </li>`).join('')}</ol>`;
+  }
+  $('orgStart').addEventListener('click', e => { const b = e.target.closest('[data-panel-link]'); if (b) { showPanel(b.dataset.panelLink); $('organizerView').querySelector('.organizer-layout').scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+
   async function loadOrganizer() {
     if (!isOrganizer()) {
+      $('orgStart').classList.add('hidden');
       setOrganizerPreview(true);
       $('organizerCommunities').innerHTML = '<div class="preview-stats"><div><b>01</b><small>Create your community</small></div><div><b>02</b><small>Share its story &amp; photo</small></div><div><b>03</b><small>Publish events</small></div></div>';
       $('organizerEventList').innerHTML = '<p class="muted">Your upcoming events and registrations will appear here once you publish them.</p>';
@@ -508,6 +564,7 @@
       const [{ communities }, { events }] = await Promise.all([api('/organizer/communities'), api('/organizer/events')]);
       state.organizer = { communities, events };
       renderOrganizer();
+      renderOrgStart(communities, events);
       if (!state.organizerPanelChosen) {
         state.organizerPanelChosen = true;
         showPanel(events.length ? 'analyticsPanel' : 'createCommunityPanel');
@@ -553,6 +610,9 @@
     document.querySelectorAll('.side-link').forEach(x => x.classList.toggle('selected', x.dataset.panel === menuId));
     document.querySelectorAll('.organizer-panel').forEach(x => x.classList.toggle('hidden', x.id !== id));
     CCCharts.hideTip();
+    // Keep the address and the top menu in step with the open panel.
+    const HASHES = { manageCommunityPanel: 'my-communities', organizerEventsPanel: 'my-events', analyticsPanel: 'analytics', createEventPanel: 'new-event', createCommunityPanel: 'new-community' };
+    if (isOrganizer() && state.view === 'organizer' && HASHES[menuId]) { setHash(HASHES[menuId]); CC.renderMenu?.(); }
     if (id === 'analyticsPanel' && isOrganizer()) loadAnalytics();
   }
   document.querySelectorAll('.side-link').forEach(b => { b.onclick = () => showPanel(b.dataset.panel); });
@@ -1042,11 +1102,7 @@
   $('authModal').addEventListener('click', e => { if (e.target === $('authModal')) closeAuth(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('authModal').classList.contains('hidden')) closeAuth(); });
 
-  $('homeNav').onclick = e => { e.preventDefault(); goHome(); };
   document.querySelectorAll('a.brand[href="#home"]').forEach(a => { a.onclick = e => { e.preventDefault(); goHome(); }; });
-  $('eventsNav').onclick = () => openView('participant', { scrollTo: 'eventsSection' });
-  $('participantNav').onclick = () => openView('participant');
-  $('organizerNav').onclick = () => openView('organizer');
   $('getStartedBtn').onclick = () => openAuth('register');
   const explore = () => openView('participant');
   ['exploreBtn', 'participantCardBtn', 'closingExploreBtn', 'seeAllCommunities'].forEach(id => { $(id).onclick = explore; });
@@ -1059,6 +1115,11 @@
   });
 
   window.addEventListener('cc:session-expired', () => { renderHeader(); toast('Your session has ended. Please log in again.'); });
+  // Clicking the menu item for the section already open (e.g. "Home" while on home) still takes you to its top.
+  document.querySelector('header .top-nav').addEventListener('click', e => {
+    const a = e.target.closest('a[href^="index.html#"]');
+    if (a && a.getAttribute('href') === `index.html${location.hash}`) { lastRoutedHash = null; setTimeout(route, 0); }
+  });
 
   // ------------------------------------------------------------------ routing & start
   // Hash routes let other pages link straight to a section: #discover, #events, #dashboard, #organizer, #login
@@ -1066,12 +1127,18 @@
     const hash = location.hash.replace('#', '');
     if (hash === lastRoutedHash) return;
     lastRoutedHash = hash;
+    const ORG_PANELS = { 'my-communities': 'manageCommunityPanel', 'my-events': 'organizerEventsPanel', analytics: 'analyticsPanel', 'new-event': 'createEventPanel', 'new-community': 'createCommunityPanel' };
     if (hash === 'discover' || hash === 'participantView') await openView('participant');
     else if (hash === 'events') await openView('participant', { scrollTo: 'eventsSection' });
-    else if (hash === 'dashboard') await openView(CC.user?.role || 'participant', { scrollTo: CC.user?.role === 'organizer' ? null : 'dashboardSection' });
+    else if (hash === 'dashboard') { if (CC.user?.role === 'participant') { location.href = 'me.html'; return; } await openView('organizer'); }
     else if (hash === 'organizer') await openView('organizer');
+    else if (ORG_PANELS[hash]) {
+      await openView('organizer');
+      if (isOrganizer()) { state.organizerPanelChosen = true; showPanel(ORG_PANELS[hash]); }
+    }
     else if (hash === 'login') { showSections('home'); loadHomeEvents(); openAuth('login'); }
-    else { showSections('home'); loadHomeEvents(); }
+    else if (hash === 'register') { showSections('home'); loadHomeEvents(); openAuth('register'); }
+    else goHome();
     lastRoutedHash = location.hash.replace('#', '');
   }
   window.addEventListener('hashchange', route);
