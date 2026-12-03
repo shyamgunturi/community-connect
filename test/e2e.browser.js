@@ -266,7 +266,16 @@ function makePng(file, w, h) {
     await page.click('#authSubmit');
     await page.waitForURL(/my-community\.html\?id=\d+/);
     await page.waitForSelector('.member-hero');
+    // Celebration pop-up first, pointing to the story and then the events.
+    await page.waitForSelector('#ccModal .welcome-pop');
+    assert.match(await page.textContent('#ccModal'), /YOU'RE IN![\s\S]*Welcome to Linthorpe Coders, Priya![\s\S]*Read our story/);
+    await shot('05a-welcome-popup');
+    await page.click('#ccModal [data-go="story"]');
+    await page.waitForSelector('#ccModal', { state: 'detached' });
     assert.match(await page.textContent('.member-hero'), /You just joined[\s\S]*Welcome to Linthorpe Coders, Priya![\s\S]*1 member/);
+    assert.match(await page.textContent('.story-card'), /OUR STORY[\s\S]*At a glance[\s\S]*Where we meet[\s\S]*including you/);
+    const order = await page.$$eval('.member-hero, .story-card, .next-steps, .member-events', els => els.map(e => e.className.split(' ')[0]));
+    assert.deepEqual(order, ['member-hero', 'story-card', 'next-steps', 'member-events'], 'story comes before the steps and events');
     assert.match(await page.textContent('.next-steps'), /Join the community[\s\S]*Book a place at an event[\s\S]*Show your ticket at the door/);
     assert.match(await page.textContent('.member-events'), /Intro to JavaScript[\s\S]*Get a ticket · £5/);
     assert.equal(await page.$$eval('header .top-nav a', a => a.map(x => x.textContent).join('|')), 'Home|Explore|Events|My communities|My tickets', 'participant menu');

@@ -52,6 +52,8 @@
       $('dlTicket').onclick = () => CC.downloadQr(tk.code, e.name);
     }
     if (paid) CC.referral.clear(e.id);
+    // A little celebration the first time the page opens for this booking.
+    try { const k = `cc_celebrated_${e.id}`; if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); CC.celebrate(2600); } } catch { CC.celebrate(2600); }
     // Keep the ticket on this phone for the door, even without signal.
     api('/participant/events').then(d => CC.saveTickets(d.events, CC.user)).catch(() => {});
   }

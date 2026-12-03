@@ -160,3 +160,31 @@ li.is-next .step-num{background:var(--teal);color:#fff}
   .site-header .top-nav{order:3;width:100%;justify-content:center;margin:0;border-top:1px solid #f0f2ee;padding-top:4px}
   .site-header .header-account{margin-left:auto}
 }
+
+/* ===== v9: celebration, story first, share icons ===== */
+.confetti-canvas{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:3000}
+.welcome-pop{text-align:center;padding:8px 6px 4px}
+.welcome-pop-icon{font-size:3.4rem;margin:0;line-height:1;animation:pop-in .6s cubic-bezier(.2,1.6,.4,1) both}
+.welcome-pop .cc-modal-title{font-size:1.6rem;margin:6px 0 10px}
+.welcome-pop-text{font-size:1.05rem;line-height:1.55;color:#40524f;max-width:420px;margin:0 auto 18px}
+.welcome-pop-actions{justify-content:center;flex-wrap:wrap;gap:10px}
+@keyframes pop-in{from{transform:scale(.3) rotate(-20deg);opacity:0}to{transform:none;opacity:1}}
+.cc-modal-card{animation:card-up .35s ease-out both}
+@keyframes card-up{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+
+.story-card{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(240px,1fr);gap:26px;background:linear-gradient(135deg,#fffaf3,#f2faf8);border:1px solid #e7dccb;border-left:6px solid #f1a45d;border-radius:20px;padding:30px 32px;margin:22px 0;box-shadow:0 10px 30px rgba(23,107,98,.08)}
+.story-main h2{font-size:1.75rem;margin:4px 0 12px;color:#143f3a}
+.story-lead{font-size:1.15rem;font-weight:600;color:#176b62;margin:0 0 14px}
+.story-main p:not(.eyebrow):not(.story-lead){font-size:1.04rem;line-height:1.75;color:#2f3e3c;margin:0 0 14px}
+.story-main p:not(.eyebrow):not(.story-lead):first-of-type::first-letter{font-size:2.6em;float:left;line-height:.9;padding:4px 8px 0 0;color:#176b62;font-weight:700}
+.story-facts{background:#fff;border:1px solid #e3ece9;border-radius:16px;padding:20px 22px;align-self:start}
+.story-facts h3{margin:0 0 12px;font-size:1.05rem;color:#143f3a}
+.story-facts dl{margin:0;display:grid;gap:12px}
+.story-facts dt{font-size:.82rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#6a7b78}
+.story-facts dd{margin:2px 0 0;font-size:1rem;color:#1f2d2b;font-weight:600}
+.story-text p{margin:0 0 12px;line-height:1.7}
+@media (max-width:820px){.story-card{grid-template-columns:1fr;padding:22px 18px}.story-main h2{font-size:1.45rem}}
+
+.share-btn{display:inline-flex;align-items:center;gap:7px}
+.share-ico{width:18px;height:18px;flex:none}
+.s-wa .share-ico{color:#25a35a}.s-fb .share-ico{color:#1b5fd1}.s-x .share-ico{color:#111}.s-li .share-ico{color:#0a66c2}.s-copy .share-ico,.s-more .share-ico{color:#176b62}

@@ -74,6 +74,15 @@ Suggested demo:
 3. **Participant** — *Events* → open your event → *Log in / Register to take part* → create a participant account → **Join** (step 1) → **Register** (step 2). *My dashboard* shows the community and the event.
 4. **Persistence** — stop the server (Ctrl+C), `npm start` again, log in: everything is still there.
 
+## What's new in v9 (final presentation)
+
+Based on the professor's feedback: **experience first, then interface.**
+
+- **A celebration when you join.** Confetti and a friendly "You're in!" pop-up welcome the new member by name. It gives two clear choices: *Read our story* or *See the events*. Booking a ticket also gets a short confetti burst. People who turn on "reduce motion" don't get the animation.
+- **The story comes first.** The welcome page now opens with the community's full story (a couple of paragraphs) and an *At a glance* panel: type, where we meet, members ("including you!"), upcoming events, who runs it and when it started. After that come the 3-step "what happens next" guide, the events, and inviting a friend.
+- **Fuller stories** for all the demo communities, so the welcome page has something real to read.
+- **Share buttons with icons.** WhatsApp, Facebook, X, LinkedIn and Copy link now have simple coloured icons next to their names, so people recognise them at a glance. The icons are drawn in the app, not the companies' official logos.
+
 ## What's new in v8 — easier for new users
 
 v8 is about user experience: every person sees only what they need, and joining or booking ends on a clear page of its own.

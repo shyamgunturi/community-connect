@@ -48,6 +48,26 @@
         </div>
       </section>
 
+      <section class="story-card" id="story" aria-labelledby="storyTitle">
+        <div class="story-main">
+          <p class="eyebrow">OUR STORY</p>
+          <h2 id="storyTitle">${isNew ? `The story you are now part of` : `The story of ${esc(c.name)}`}</h2>
+          <p class="story-lead">${esc(c.description)}</p>
+          ${paragraphs(c.story)}
+        </div>
+        <aside class="story-facts" aria-label="At a glance">
+          <h3>At a glance</h3>
+          <dl>
+            <div><dt>${icon(c.category)} Type</dt><dd>${esc(c.category)}</dd></div>
+            <div><dt>📍 Where we meet</dt><dd>${esc(where || c.town)}<br><a class="map-link" href="${esc(mapUrl)}" target="_blank" rel="noopener">Open the map ↗</a></dd></div>
+            <div><dt>👥 Members</dt><dd>${plural(c.member_count, 'member')}${isNew ? ' — including you!' : ''}</dd></div>
+            <div><dt>📅 Coming up</dt><dd>${plural(events.length, 'event')}</dd></div>
+            ${c.organizer_name ? `<div><dt>🙋 Run by</dt><dd>${esc(c.organizer_name)}</dd></div>` : ''}
+            ${c.created_at ? `<div><dt>🌱 Started</dt><dd>${esc(new Date(String(c.created_at).replace(' ', 'T') + 'Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }))}</dd></div>` : ''}
+          </dl>
+        </aside>
+      </section>
+
       ${isNew || !booked ? `<section class="next-steps" aria-label="What happens next">
         <h2>${isNew ? 'You are in! Here is what happens next' : 'What to do next'}</h2>
         <ol>
@@ -63,18 +83,37 @@
           : `<div class="empty-inline big-empty"><strong>No events yet</strong><p>${esc(c.name)} has not added an event yet. You will get a notification 🔔 as soon as it does.</p><a class="outline-btn" href="index.html#events">See events from other communities</a></div>`}
       </section>
 
-      ${card(`<div class="member-about">
-        <div><h2>About ${esc(c.name)}</h2><p class="detail-lead">${esc(c.description)}</p>${c.organizer_name ? `<p class="muted">Run by ${esc(c.organizer_name)}</p>` : ''}
-          <p><a class="text-link" href="community.html?id=${c.id}">Read the full story →</a></p></div>
-        <div><h2>Where we meet</h2><p class="big-fact">📍 ${esc(where || c.town)}</p><p><a class="map-link" href="${esc(mapUrl)}" target="_blank" rel="noopener">Open the map ↗</a></p></div>
-      </div>`)}
-
       ${card(`<h2>Invite a friend</h2><p class="muted">Know someone who would like ${esc(c.name)}? Send them the link.</p>${CC.shareBar(shareUrl, `Join me in ${c.name} on Community Connect:`, { label: 'Send via' })}`)}
 
       <div class="member-footer-actions"><a class="outline-btn" href="me.html#communities">← All my communities</a><button class="text-btn danger-link" type="button" id="leaveCommunity">Leave this community</button></div>`;
     document.title = `${c.name} | Community Connect`;
     $('leaveCommunity').onclick = () => leave(c);
-    if (isNew) { try { history.replaceState(null, '', `my-community.html?id=${c.id}`); } catch { /* ignore */ } }
+    if (isNew) {
+      try { history.replaceState(null, '', `my-community.html?id=${c.id}`); } catch { /* ignore */ }
+      welcomePopup(c, events.length);
+    }
+  }
+
+  const paragraphs = text => String(text || '').split(/\n\s*\n/).map(t => t.trim()).filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')
+    || '<p>The organizer has not written the full story yet. Come along to an event to meet the members and hear it in person.</p>';
+
+  /** The moment you join: confetti and a friendly pop-up that points to the story, then the events. */
+  function welcomePopup(c, eventCount) {
+    CC.celebrate();
+    const m = CC.modal(`<div class="welcome-pop">
+        <p class="welcome-pop-icon" aria-hidden="true">🎉</p>
+        <p class="eyebrow">YOU'RE IN!</p>
+        <h2 class="cc-modal-title">Welcome to ${esc(c.name)}, ${esc(CC.user.name.split(' ')[0])}!</h2>
+        <p class="welcome-pop-text">You are now one of <strong>${plural(c.member_count, 'member')}</strong>. Start by reading our story, then pick an event to book${eventCount ? ` — there ${eventCount === 1 ? 'is 1' : `are ${eventCount}`} coming up` : ''}.</p>
+        <div class="detail-actions welcome-pop-actions"><button class="primary-btn" type="button" data-go="story">📖 Read our story</button>${eventCount ? '<button class="outline-btn" type="button" data-go="eventsTitle">📅 See the events</button>' : ''}</div>
+      </div>`, `Welcome to ${c.name}`);
+    m.addEventListener('click', e => {
+      const go = e.target.closest('[data-go]');
+      if (!go) return;
+      CC.closeModal();
+      document.getElementById(go.dataset.go)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    m.querySelector('[data-go]')?.focus();
   }
 
   async function book(eventId, btn) {

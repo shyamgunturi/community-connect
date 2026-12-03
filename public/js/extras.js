@@ -21,16 +21,26 @@
   }
 
   // ---------- sharing ----------
+  // Simple generic icons (drawn here, not the companies' trademarked logos).
+  const SVG = d => `<svg class="share-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${d}</svg>`;
+  const SHARE_ICONS = {
+    wa: SVG('<path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z" fill="currentColor"/><path d="M9 8.5c.3 2.6 2.4 5 5.5 5.9l1.2-1.2-1.8-.9-.8.8c-1.1-.5-2.2-1.6-2.7-2.7l.8-.8-.9-1.8z" fill="#fff"/>'),
+    fb: SVG('<circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M13.2 19v-6h2l.3-2.4h-2.3V9.2c0-.7.2-1.1 1.1-1.1h1.3V6c-.6-.1-1.2-.1-1.9-.1-1.9 0-3.1 1.1-3.1 3.2v1.5H8.5V13h2.1v6z" fill="#fff"/>'),
+    x: SVG('<rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor"/><path d="M7 7l10 10M17 7L7 17" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>'),
+    li: SVG('<rect x="2" y="2" width="20" height="20" rx="4" fill="currentColor"/><rect x="6" y="10" width="2.6" height="8" fill="#fff"/><circle cx="7.3" cy="7" r="1.5" fill="#fff"/><path d="M11 10h2.4v1.2c.5-.8 1.4-1.4 2.6-1.4 2 0 3 1.2 3 3.6V18h-2.6v-4.2c0-1.1-.4-1.7-1.3-1.7s-1.5.6-1.5 1.7V18H11z" fill="#fff"/>'),
+    copy: SVG('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'),
+    more: SVG('<circle cx="18" cy="5" r="2.6" fill="currentColor"/><circle cx="6" cy="12" r="2.6" fill="currentColor"/><circle cx="18" cy="19" r="2.6" fill="currentColor"/><path d="M8.3 10.8l7.4-4.3M8.3 13.2l7.4 4.3" stroke="currentColor" stroke-width="1.8"/>')
+  };
   function shareBar(url, text, { label = 'Share' } = {}) {
     const u = encodeURIComponent(url), t = encodeURIComponent(text);
     return `<div class="share-bar" data-share-url="${esc(url)}" data-share-text="${esc(text)}">
       <span class="share-label">${esc(label)}</span>
-      <a class="share-btn s-wa" href="https://wa.me/?text=${t}%20${u}" target="_blank" rel="noopener" aria-label="Share on WhatsApp">WhatsApp</a>
-      <a class="share-btn s-fb" href="https://www.facebook.com/sharer/sharer.php?u=${u}" target="_blank" rel="noopener" aria-label="Share on Facebook">Facebook</a>
-      <a class="share-btn s-x" href="https://twitter.com/intent/tweet?text=${t}&amp;url=${u}" target="_blank" rel="noopener" aria-label="Share on X">X</a>
-      <a class="share-btn s-li" href="https://www.linkedin.com/sharing/share-offsite/?url=${u}" target="_blank" rel="noopener" aria-label="Share on LinkedIn">LinkedIn</a>
-      <button class="share-btn s-copy" type="button" data-share-copy>🔗 Copy link</button>
-      ${navigator.share ? '<button class="share-btn s-more" type="button" data-share-native>More…</button>' : ''}
+      <a class="share-btn s-wa" href="https://wa.me/?text=${t}%20${u}" target="_blank" rel="noopener" aria-label="Share on WhatsApp">${SHARE_ICONS.wa}<span>WhatsApp</span></a>
+      <a class="share-btn s-fb" href="https://www.facebook.com/sharer/sharer.php?u=${u}" target="_blank" rel="noopener" aria-label="Share on Facebook">${SHARE_ICONS.fb}<span>Facebook</span></a>
+      <a class="share-btn s-x" href="https://twitter.com/intent/tweet?text=${t}&amp;url=${u}" target="_blank" rel="noopener" aria-label="Share on X">${SHARE_ICONS.x}<span>X</span></a>
+      <a class="share-btn s-li" href="https://www.linkedin.com/sharing/share-offsite/?url=${u}" target="_blank" rel="noopener" aria-label="Share on LinkedIn">${SHARE_ICONS.li}<span>LinkedIn</span></a>
+      <button class="share-btn s-copy" type="button" data-share-copy>${SHARE_ICONS.copy}<span>Copy link</span></button>
+      ${navigator.share ? `<button class="share-btn s-more" type="button" data-share-native>${SHARE_ICONS.more}<span>More…</span></button>` : ''}
     </div>`;
   }
   async function copyText(text) {
@@ -53,7 +63,7 @@
     }
     const ok = await copyText(url);
     toast(ok ? 'Link copied — paste it anywhere to share.' : url, ok ? 'success' : 'info');
-    if (ok) { const old = btn.textContent; btn.textContent = '✓ Copied'; setTimeout(() => { btn.textContent = old; }, 1600); }
+    if (ok) { const lab = btn.querySelector('span') || btn; const old = lab.textContent; lab.textContent = '✓ Copied'; setTimeout(() => { lab.textContent = old; }, 1600); }
   });
 
   // ---------- referrals ("bring a friend") ----------

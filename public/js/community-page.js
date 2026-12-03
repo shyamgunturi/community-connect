@@ -24,7 +24,7 @@
         <div class="detail-meta"><span>⌖ ${esc(c.town)}</span><span>👥 ${plural(c.member_count, 'member')}</span><span>📅 ${plural(c.upcoming_event_count, 'upcoming event')}</span>${c.organizer_name ? `<span>Organised by ${esc(c.organizer_name)}</span>` : ''}</div>
         <p class="detail-lead">${esc(c.description)}</p>
         <div class="hero-cta" id="heroCta"></div>
-        <section class="detail-section"><h2>Our story</h2><p class="detail-description">${esc(c.story || 'This community hasn\'t written its full story yet. Join to meet the members and find out more.')}</p></section>
+        <section class="detail-section"><h2>Our story</h2><div class="detail-description story-text">${(String(c.story || '').split(/\n\s*\n/).map(t => t.trim()).filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')) || '<p>This community hasn\'t written its full story yet. Join to meet the members and find out more.</p>'}</div></section>
         <section class="detail-section"><h2>Where to find us</h2><p>${esc(where || c.town)}</p><p><a class="map-link" href="${esc(mapUrl)}" target="_blank" rel="noopener">View on OpenStreetMap ↗</a></p></section>
       </div>`;
     document.title = `${c.name} | Community Connect`;
