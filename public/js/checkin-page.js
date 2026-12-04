@@ -10,7 +10,7 @@
   const canVibrate = () => !!navigator.vibrate && !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
   const codeFrom = text => {
     const s = String(text || '').trim();
-    const m = /[?&]code=([a-f0-9]{24})/i.exec(s) || /^([a-f0-9]{24})$/i.exec(s);
+    const m = /[?&]code=(ord-[a-f0-9]{16}|[a-f0-9]{24})/i.exec(s) || /^(ord-[a-f0-9]{16}|[a-f0-9]{24})$/i.exec(s);
     return m ? m[1].toLowerCase() : '';
   };
 
@@ -22,9 +22,43 @@
     box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
+  // ---------- product orders: scan → see "Priya – 3 boxes" → hand them over → mark collected ----------
+  const many = w => (/(s|x|z|ch|sh)$/.test(w) ? `${w}es` : `${w}s`);
+  const plural = (n, w) => `${n} ${n === 1 ? w : many(w)}`;
+  function showOrder(d, already) {
+    const o = d.order, t = d.totals;
+    const time = o.collected_at ? new Date(`${o.collected_at.replace(' ', 'T')}Z`).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+    const kind = o.status === 'collected' ? (already ? 'warn' : 'ok') : 'ok';
+    const title = o.status === 'collected' ? (already ? `Already collected${time ? ` at ${time}` : ''}` : 'Collected — thank you!') : `Order for ${o.holder_name}`;
+    showResult(kind, title, `<div class="order-result">${o.product_image ? `<img src="${esc(o.product_image)}" alt="">` : ''}
+        <div><p class="order-big">${esc(o.holder_name)} – ${plural(o.quantity, esc(o.unit_label || 'item'))}</p>
+        <p class="order-pay">${esc(o.product_name)} · ${o.status === 'collected' ? 'Paid' : 'To pay'}: <b>${money(o.total_pence)}</b> <small>(${money(o.unit_pence)} each)</small></p>
+        ${o.status === 'reserved' ? `<button class="primary-btn collect-btn" type="button" id="collectOrder">✓ Given ${o.quantity} — mark collected</button>` : ''}</div></div>
+      <p class="result-count">${t.collected_items} of ${t.items} ${esc(many(o.unit_label || 'item'))} handed out · ${t.collected_orders} of ${t.orders} orders</p>`);
+    $('collectOrder')?.addEventListener('click', async () => {
+      $('collectOrder').disabled = true;
+      try { const r = await api(`/orders/${o.code}/collect`, { method: 'POST' }); showOrder(r, r.already); toast(r.message, 'success'); if (canVibrate()) navigator.vibrate(120); loadEventStats(); }
+      catch (err) { showResult('bad', 'Could not mark collected', `<p>${esc(err.message)}</p>`); }
+    });
+    if ($('eventPick').value !== String(o.event_id)) $('eventPick').value = String(o.event_id);
+    loadEventStats();
+  }
+  async function scanOrder(code) {
+    try {
+      const d = await api(`/orders/${code}`);
+      showOrder(d, d.order.status === 'collected');
+      if (canVibrate()) navigator.vibrate(d.order.status === 'collected' ? [80, 60, 80] : 120);
+    } catch (err) {
+      if (err.status === 401) return needLogin();
+      showResult('bad', err.code === 'NOT_YOUR_EVENT' ? 'Order for another organizer\'s event' : 'Order not valid', `<p>${esc(err.message)}</p>`);
+      if (canVibrate()) navigator.vibrate([200, 80, 200]);
+    }
+  }
+
   async function checkIn(raw) {
     const code = codeFrom(raw);
-    if (!code) return showResult('bad', 'Not a Community Connect ticket', '<p>This QR code or text is not a valid ticket code.</p>');
+    if (!code) return showResult('bad', 'Not a Community Connect ticket', '<p>This QR code or text is not a valid ticket or order code.</p>');
+    if (code.startsWith('ord-')) return scanOrder(code);
     try {
       const d = await api(`/checkin/${code}`, { method: 'POST' });
       const t = d.ticket;
@@ -92,7 +126,7 @@
     } catch { events = []; }
     const now = events.filter(e => e.checkin_open && !e.is_past);
     $('eventPick').innerHTML = '<option value="">Choose one of your events…</option>' + events.filter(e => !e.is_past).map(e =>
-      `<option value="${e.id}">${esc(e.name)} — ${esc(formatDate(e.event_date, { short: true }))} ${esc(e.event_time)}${e.checkin_open ? ' · check-in open' : ''}</option>`).join('');
+      `<option value="${e.id}">${e.sale_mode === 'product' ? '🛍️ ' : ''}${esc(e.name)} — ${esc(formatDate(e.event_date, { short: true }))} ${esc(e.event_time)}${e.sale_mode === 'product' ? ' · orders' : e.checkin_open ? ' · check-in open' : ''}</option>`).join('');
     const want = p.get('event') || (now[0] && now[0].id);
     if (want) $('eventPick').value = String(want);
     loadEventStats();
@@ -100,6 +134,20 @@
   async function loadEventStats() {
     const id = $('eventPick').value;
     if (!id) { $('eventStats').innerHTML = ''; $('recentList').innerHTML = ''; return; }
+    const picked = events.find(e => String(e.id) === String(id));
+    if (picked && picked.sale_mode === 'product') {
+      try {
+        const d = await api(`/events/${id}/orders`);
+        const t = d.totals, unit = d.product.unit_label || 'item';
+        const pct = t.items ? Math.round(t.collected_items / t.items * 100) : 0;
+        $('eventStats').innerHTML = `<div class="stat-row"><b>${t.collected_items}</b><span>of ${t.items} ${esc(many(unit))} handed out</span></div>
+          <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Handed out"><span style="width:${pct}%"></span></div>
+          <small class="muted">${t.orders} orders · about ${money(t.expected_pence)} to collect. Scan an order QR to see how many to give.</small>`;
+        const recent = d.orders.filter(o => o.status === 'collected').sort((a, b) => String(b.collected_at).localeCompare(String(a.collected_at))).slice(0, 6);
+        $('recentList').innerHTML = recent.length ? `<h3>Recently collected</h3>${recent.map(o => `<div class="recent-item"><span>✓ ${esc(o.holder_name)} – ${o.quantity}</span><small>${o.collected_at ? new Date(`${o.collected_at.replace(' ', 'T')}Z`).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}</small></div>`).join('')}` : '';
+      } catch (err) { $('eventStats').innerHTML = `<p class="muted">${esc(err.message)}</p>`; }
+      return;
+    }
     try {
       const { event: e, attendees } = await api(`/events/${id}/attendees`);
       const done = attendees.filter(a => a.attended);

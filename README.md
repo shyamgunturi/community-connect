@@ -74,6 +74,23 @@ Suggested demo:
 3. **Participant** — *Events* → open your event → *Log in / Register to take part* → create a participant account → **Join** (step 1) → **Register** (step 2). *My dashboard* shows the community and the event.
 4. **Persistence** — stop the server (Ctrl+C), `npm start` again, log in: everything is still there.
 
+## What's new in v10: one product per event (Community e-Shop)
+
+The professor's idea: an event can be built around **one product** (chocolates, race medals, church gift bags). People choose **how many** they want and get **one QR code** for the whole order. At the event the organizer scans it, sees for example *"Priya – 3 boxes"*, hands them over and taps **Collected**. Everything stays community-based: community → event → product.
+
+**Three discounts that add up**
+1. **Early bird:** order before a date and the price is lower. It's locked in when you first order.
+2. **Buy more, pay less:** the more *you* order, the bigger your % off (e.g. 3+ = 10%, 6+ = 20%).
+3. **Together we save:** the more *everyone* orders in total, the bigger the % off for everyone, including people who already ordered. A live progress bar shows how many more are needed, and buyers get a notification when the price drops.
+
+Price each = base (or early-bird) × (1 − quantity %) × (1 − group %). Orders are reservations: people pay when they collect, and the price is fixed at that moment.
+
+**Try it:** open *Chocolate Tasting Evening* (Sunday Table), *Albert Park Winter 5K* (finisher medals) or *Christmas Gift Bag Collection* (Faith & Fellowship). Each already has some orders.
+
+**Organizer, in two steps:** *Publish an event* → choose **🛍️ One product** → *Next: add your product* → name, photo, price and the three discounts (sensible steps are pre-filled; an empty early-bird end date is filled in automatically). *My events* shows **Product & discounts**, **Orders** and **Scan orders**. The scanner reads ticket and order QR codes.
+
+**API:** `GET /api/events/:id/product`, `PUT|DELETE /api/events/:id/order`, `GET /api/orders/mine`, `GET /api/orders/:code`, `POST /api/orders/:code/collect`, `GET /api/events/:id/orders`, `PUT /api/events/:id/product`. Database migration 8 adds `events.sale_mode`, `event_products` and `product_orders`. Tests: `test/v10.test.js` (8 tests).
+
 ## What's new in v9 (final presentation)
 
 Based on the professor's feedback: **experience first, then interface.**

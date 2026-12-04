@@ -188,3 +188,95 @@ li.is-next .step-num{background:var(--teal);color:#fff}
 .share-btn{display:inline-flex;align-items:center;gap:7px}
 .share-ico{width:18px;height:18px;flex:none}
 .s-wa .share-ico{color:#25a35a}.s-fb .share-ico{color:#1b5fd1}.s-x .share-ico{color:#111}.s-li .share-ico{color:#0a66c2}.s-copy .share-ico,.s-more .share-ico{color:#176b62}
+
+/* ===== v10: one-product events (shop) ===== */
+.shop-top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:34px;padding:28px 30px 10px;align-items:start}
+.shop-main-img{position:relative;border-radius:22px;overflow:hidden;background:#f6efe6;aspect-ratio:4/3;box-shadow:0 16px 40px rgba(60,40,20,.12)}
+.shop-main-img img{width:100%;height:100%;object-fit:cover;display:block}
+.shop-noimg{display:grid;place-items:center;height:100%;font-size:5rem}
+.shop-flag{position:absolute;top:14px;left:14px;background:#f1a45d;color:#3d2410;font-weight:800;padding:7px 13px;border-radius:999px;font-size:.9rem}
+.shop-flag.is-out{background:#c0392b;color:#fff;left:auto;right:14px}
+.shop-thumbs{display:flex;gap:10px;margin-top:12px}
+.shop-thumb{width:78px;height:60px;border-radius:12px;overflow:hidden;border:3px solid transparent;padding:0;background:none;cursor:pointer}
+.shop-thumb.is-on{border-color:#176b62}.shop-thumb img{width:100%;height:100%;object-fit:cover}
+.shop-info h1{font-size:2.3rem;line-height:1.1;margin:6px 0 8px;color:#143f3a}
+.shop-at{margin:0 0 16px;color:#52625f}
+.shop-price{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin:0 0 14px}
+.price-now{font-size:2.6rem;font-weight:800;color:#176b62;line-height:1}
+.price-per{color:#52625f;font-weight:600}.price-was{color:#8a9694;font-size:1.2rem}
+.save-pill{display:inline-block;background:#e6f6ee;color:#11683a;font-weight:800;border-radius:999px;padding:3px 10px;font-size:.85rem}
+.shop-details{font-size:1.05rem;line-height:1.65;color:#2f3e3c}
+.shop-facts{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:8px;font-size:1rem}
+.shop-deals{padding:10px 30px 6px}
+.shop-deals h2{font-size:1.5rem;color:#143f3a}.shop-deals h2 small{font-weight:500;color:#6a7b78;font-size:1rem}
+.deal-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.deal-card{position:relative;background:#fff;border:2px solid #e3ece9;border-radius:18px;padding:20px 18px 16px;transition:border-color .2s,box-shadow .2s}
+.deal-card.is-on{border-color:#2fae6b;box-shadow:0 8px 24px rgba(47,174,107,.15)}
+.deal-card h3{margin:0 0 10px;font-size:1.15rem;color:#143f3a}
+.deal-step{position:absolute;top:-13px;left:16px;width:28px;height:28px;border-radius:50%;background:#176b62;color:#fff;font-weight:800;display:grid;place-items:center;font-size:.95rem}
+.deal-card.is-on .deal-step{background:#2fae6b}
+.deal-big{font-size:1.6rem;font-weight:800;color:#176b62;margin:4px 0}.deal-big s{font-size:1rem;color:#8a9694;font-weight:500}.deal-big small{font-size:.9rem;font-weight:600;color:#52625f}
+.deal-clock{font-weight:700;color:#b35c00}.deal-yes{color:#11683a;font-weight:700}
+.deal-note{margin:8px 0 0;color:#52625f}
+.tier-list{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+.tier-list li{display:flex;justify-content:space-between;padding:8px 12px;border-radius:10px;background:#f4f7f6}
+.tier-list li.is-on{background:#e6f6ee;color:#11683a;outline:2px solid #2fae6b}
+.vol-bar{position:relative;height:16px;border-radius:999px;background:#eef3f2;margin:30px 4px 18px}
+.vol-fill{position:absolute;inset:0 auto 0 0;border-radius:999px;background:linear-gradient(90deg,#2fae6b,#176b62);transition:width .6s ease}
+.vol-mark{position:absolute;top:-6px;width:4px;height:28px;margin-left:-2px;background:#c9d6d3;border-radius:2px}
+.vol-mark.is-hit{background:#11683a}
+.vol-mark i{position:absolute;bottom:30px;left:50%;transform:translateX(-50%);font-style:normal;font-weight:800;font-size:.8rem;color:#176b62;white-space:nowrap}
+.vol-mark em{position:absolute;top:30px;left:50%;transform:translateX(-50%);font-style:normal;font-size:.75rem;color:#6a7b78}
+.vol-count{margin-top:22px}
+.shop-order{margin:20px 30px;padding:24px;border-radius:20px;background:linear-gradient(135deg,#f2faf8,#fffaf3);border:1px solid #dcebe7}
+.shop-order h2{margin:0 0 14px;color:#143f3a}.change-title{margin:20px 0 8px}
+.qty-row{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-bottom:14px}
+.qty-label{font-weight:700;font-size:1.1rem}
+.qty-picker{display:flex;align-items:center;border:2px solid #176b62;border-radius:16px;overflow:hidden;background:#fff}
+.qty-btn{width:58px;height:58px;font-size:1.8rem;font-weight:700;border:0;background:#e9f5f2;color:#176b62;cursor:pointer}
+.qty-btn:hover{background:#d6eee8}
+#qtyInput{width:80px;height:58px;border:0;text-align:center;font-size:1.6rem;font-weight:800;-moz-appearance:textfield}
+#qtyInput::-webkit-inner-spin-button{-webkit-appearance:none}
+.price-break{background:#fff;border:1px solid #e3ece9;border-radius:14px;padding:14px 16px;margin-bottom:14px;max-width:520px}
+.pb-row{display:flex;justify-content:space-between;gap:12px;padding:4px 0}
+.pb-row.is-save{color:#11683a}.pb-total{border-top:1px solid #e3ece9;margin-top:6px;padding-top:10px;font-weight:800;font-size:1.25rem}
+.pb-saving{margin:6px 0 0;color:#11683a;font-weight:700}
+.pb-unlock{margin:8px 0 0;background:#fff4d6;border-radius:10px;padding:8px 12px;color:#7a5410}
+.big-btn{font-size:1.15rem;padding:16px 26px}
+.small-note{font-size:.92rem}
+.order-ticket .order-qty{font-size:1.6rem;color:#143f3a}
+.shop-share{padding:0 30px}
+.plain-note{background:#f4f7f6;border-radius:12px;padding:14px 16px}
+@media (max-width:860px){.shop-top{grid-template-columns:1fr;padding:18px 16px 4px;gap:18px}.shop-info h1{font-size:1.8rem}.deal-grid{grid-template-columns:1fr;gap:20px}.shop-deals,.shop-share{padding-left:16px;padding-right:16px}.shop-order{margin:16px;padding:18px}}
+
+/* Scanner: order result */
+.order-result{display:grid;grid-template-columns:110px 1fr;gap:16px;align-items:center}
+.order-result img{width:110px;height:90px;object-fit:cover;border-radius:12px}
+.order-big{font-size:2.2rem;font-weight:800;line-height:1.1;color:#143f3a;margin:2px 0}
+.order-pay{font-size:1.1rem}
+.collect-btn{margin-top:10px;font-size:1.15rem;padding:14px 22px}
+@media (max-width:520px){.order-result{grid-template-columns:1fr}.order-big{font-size:1.8rem}}
+/* Organizer: ticket or product choice, product form */
+.sale-mode .field-label{font-weight:700;display:block;margin-bottom:8px}
+.mode-options{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mode-option{display:flex;gap:10px;align-items:flex-start;border:2px solid #e3ece9;border-radius:14px;padding:14px;cursor:pointer;background:#fff}
+.mode-option:has(input:checked){border-color:#176b62;background:#f2faf8}
+.mode-option input{margin-top:4px}.mode-option b{display:block}.mode-option small{color:#52625f}
+#eventForm.is-product .ticket-only{display:none!important}
+.tier-inputs{display:grid;gap:8px}
+.tier-input-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.tier-input-row input{width:90px}
+.prod-example{background:#fff8ec;border:1px dashed #f1a45d;border-radius:12px;padding:12px 14px;display:grid;gap:4px;align-self:end}
+.prod-example:empty{display:none}
+.orders-table{width:100%;border-collapse:collapse}.orders-table th,.orders-table td{text-align:left;padding:10px;border-bottom:1px solid #e3ece9}
+.table-wrap{overflow-x:auto}
+@media (max-width:620px){.mode-options{grid-template-columns:1fr}}
+.orders-heading{margin:18px 0 10px;color:#143f3a}
+.warn-label{color:#a04a00;font-weight:700}
+.event-register.needs-product{background:#fff1dc;border-color:#f1a45d;color:#7a3f00;font-weight:800}
+.tier-inputs.field-error{border:2px solid #d17878;border-radius:12px;padding:8px}
+.form-grid .mode-option{display:flex!important;flex-direction:row;align-items:flex-start;gap:12px;text-align:left}
+.form-grid .mode-option input[type=radio]{width:20px!important;height:20px;min-height:0;flex:none;margin:3px 0 0;padding:0;box-shadow:none;accent-color:#176b62}
+.form-grid .mode-option>span{flex:1;display:block}
+.form-grid .mode-option b{font-size:1.02rem;margin-bottom:3px}
+.form-grid .mode-option small{display:block;font-size:.88rem;line-height:1.4}

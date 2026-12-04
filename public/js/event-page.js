@@ -220,6 +220,7 @@
     if (!/^\d+$/.test(id || '')) { Detail.notFound('eventContent', 'Event not found', 'This link is missing a valid event. Return to the events list and choose an event.'); return; }
     try {
       event = (await api(`/events/${id}`)).event;
+      if (event.sale_mode === 'product' && window.ProductPage) { await ProductPage.load(event, load); return; }
       renderEvent(event);
       renderAccess();
       CC.countdownNow();

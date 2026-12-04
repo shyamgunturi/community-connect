@@ -28,7 +28,7 @@
   const pickCard = e => `<a class="me-pick" href="event.html?id=${e.id}">
       ${photo(e.image_url || e.community_image_url, e.name, 'me-pick-photo')}
       <span><small>${esc(formatDate(e.event_date, { short: true }))} · ${esc(e.event_time)}</small><strong>${esc(e.name)}</strong>
-        <em>${esc((e.reasons || [])[0] || e.community_name)}</em><b>${e.price_pence ? esc(money(e.current_price_pence)) : 'Free'}</b></span>
+        <em>${esc((e.reasons || [])[0] || e.community_name)}</em><b>${e.product ? `${esc(money(e.product.now_pence))} each` : e.price_pence ? esc(money(e.current_price_pence)) : 'Free'}</b></span>
     </a>`;
 
   function render(u, events, communities, picks) {

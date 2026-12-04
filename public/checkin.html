@@ -4,8 +4,8 @@
 <main class="detail-shell checkin-shell">
   <section class="detail-card"><div class="detail-body">
     <p class="eyebrow">DOOR CHECK-IN</p>
-    <h1>Scan tickets</h1>
-    <p class="detail-description">Scan the QR code on a participant's e-ticket to check them in. Attendance is saved straight to your analytics. You can also scan with your phone's camera app — the code opens this page.</p>
+    <h1>Scan tickets &amp; orders</h1>
+    <p class="detail-description">Scan a participant's QR code. A ticket checks them in; a product order shows how many to give them. Attendance is saved straight to your analytics. You can also scan with your phone's camera app — the code opens this page.</p>
 
     <div id="checkinLogin" class="checkin-login hidden">
       <h2>Organizer log in</h2>
@@ -28,9 +28,9 @@
           <p class="muted" id="scanSupport"></p>
         </div>
         <div class="manual-box">
-          <h2>Or enter the ticket code</h2>
+          <h2>Or type the code</h2>
           <form id="manualForm" class="promo-row" novalidate><input id="manualCode" placeholder="e.g. 3f9a…" maxlength="200" autocomplete="off" aria-label="Ticket code or link"><button class="outline-btn" type="submit">Check in</button></form>
-          <p class="muted">The 24-character code is printed under the QR code on every ticket. You can paste the whole link too.</p>
+          <p class="muted">The code is printed under the QR code (order codes start with “ord-”). You can paste the whole link too.</p>
           <label class="event-pick">Event <select id="eventPick"><option value="">Choose one of your events…</option></select></label>
           <div id="eventStats" class="checkin-stats"></div>
           <div id="recentList" class="recent-list"></div>

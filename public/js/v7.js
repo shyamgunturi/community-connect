@@ -112,7 +112,7 @@
     try { localStorage.setItem(TKEY, JSON.stringify({ user: { id: user.id, name: user.name }, saved_at: new Date().toISOString(), events: keep })); } catch { /* storage full or off */ }
   }
   function savedTickets() { try { return JSON.parse(localStorage.getItem(TKEY) || 'null'); } catch { return null; } }
-  function clearSavedTickets() { try { localStorage.removeItem(TKEY); } catch { /* storage off */ } }
+  function clearSavedTickets() { try { localStorage.removeItem(TKEY); localStorage.removeItem('cc_offline_orders'); } catch { /* storage off */ } }
   // Logging out (or a session ending) removes tickets saved on this device.
   window.addEventListener('cc:session', () => { if (!CC.token) clearSavedTickets(); });
   window.addEventListener('cc:session-expired', clearSavedTickets);

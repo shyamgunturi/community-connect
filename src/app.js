@@ -298,6 +298,7 @@ function createApp({ db, config }) {
       is_cancelled: e.status === 'cancelled', cancel_reason: e.cancel_reason || '', cancelled_at: e.cancelled_at || null,
       under_review: !!(e.hidden_at || e.owner_suspended_at),
       ...(userId != null && e.owner_id === userId && e.hidden_at ? { hidden_reason: e.hidden_reason || '', hidden_at: e.hidden_at } : {}),
+      sale_mode: e.sale_mode || 'ticket', product: e.sale_mode === 'product' ? productSummary(e.id) : null,
       featured: !!e.featured, flash_percent: e.flash_percent ?? null, flash_until: e.flash_until || null, flash_active: flashActive(e),
       waitlist_count: e.waitlist_count || 0,
       my_waitlist: wStatus ? { status: wStatus, position: Number(wPos) || null,
@@ -326,6 +327,9 @@ function createApp({ db, config }) {
     if (!c) throw new HttpError(404, 'Community not found.');
     return c;
   }
+  // One-product events (chocolates, medals, gift bags): routes and the product summary used on event cards.
+  const productSummary = require('./shop')(app, { db, v, HttpError, requireAuth, optionalAuth, requireRole, notify, today, now });
+
   function loadEvent(id, uid) {
     const e = db.prepare(`${EVENT_SELECT} WHERE e.id = ?`).get(...eventParams(uid), id);
     if (!e) throw new HttpError(404, 'Event not found.');
@@ -830,6 +834,14 @@ function createApp({ db, config }) {
   const referralInput = req => String((req.body && req.body.referral_code) || req.query.ref || '').slice(0, 16);
 
   // Free events: register straight away. Paid events must go through /checkout.
+  // Product events take orders (a quantity), not tickets.
+  const ticketsOnly = (req, res, next) => {
+    const row = /^\d+$/.test(req.params.id) ? db.prepare('SELECT sale_mode FROM events WHERE id = ?').get(Number(req.params.id)) : null;
+    if (row && row.sale_mode === 'product') return next(new HttpError(400, 'This event sells a product. Choose how many you want on the event page.', { code: 'PRODUCT_EVENT' }));
+    next();
+  };
+  for (const route of ['/api/events/:id/register', '/api/events/:id/checkout', '/api/events/:id/waitlist']) app.post(route, ticketsOnly);
+
   app.post('/api/events/:id/register', requireAuth, requireRole('participant'), (req, res) => {
     const id = v.id(req.params.id, 'event ID');
     const e = bookable(id, req.user);

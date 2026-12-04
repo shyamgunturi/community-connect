@@ -173,7 +173,7 @@
         <h4><a href="event.html?id=${e.id}">${esc(e.name)}</a></h4>
         <p class="event-when">📅 ${esc(formatDate(e.event_date))} · ◷ ${esc(e.event_time)}</p>
         <p class="event-where">⌖ ${esc(e.venue)}${e.community_town && !String(e.venue).toLowerCase().includes(e.community_town.toLowerCase()) ? ', ' + esc(e.community_town) : ''}</p>
-        <p class="event-chips">${e.flash_active ? `<span class="chip chip-flash">⚡ ${money(e.current_price_pence)} <s>${money(e.price_pence)}</s></span><span class="chip chip-timer">⏳ <span data-countdown="${esc(e.flash_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></span>` : e.early_active ? `<span class="chip chip-early">Early bird ${money(e.early_price_pence)} <s>${money(e.price_pence)}</s></span><span class="chip chip-timer">⏳ <span data-countdown="${esc(e.early_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></span>` : `<span class="chip">${priceLabel(e.price_pence)}</span>`}${e.is_full ? '<span class="chip chip-full">Full</span>' : e.spots_left != null && e.spots_left <= 5 ? `<span class="chip chip-low">${e.spots_left} ${e.spots_left === 1 ? 'place' : 'places'} left</span>` : e.capacity ? `<span class="chip">${e.spots_left} places left</span>` : ''}</p>
+        <p class="event-chips">${e.product ? `<span class="chip chip-early">🛍️ ${esc(e.product.name)} · ${money(e.product.now_pence)} each</span>${e.product.next_volume ? `<span class="chip">👥 ${e.product.next_volume.remaining} more → ${e.product.next_volume.percent}% off</span>` : ''}` : e.flash_active ? `<span class="chip chip-flash">⚡ ${money(e.current_price_pence)} <s>${money(e.price_pence)}</s></span><span class="chip chip-timer">⏳ <span data-countdown="${esc(e.flash_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></span>` : e.early_active ? `<span class="chip chip-early">Early bird ${money(e.early_price_pence)} <s>${money(e.price_pence)}</s></span><span class="chip chip-timer">⏳ <span data-countdown="${esc(e.early_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></span>` : `<span class="chip">${priceLabel(e.price_pence)}</span>`}${e.is_full ? '<span class="chip chip-full">Full</span>' : e.spots_left != null && e.spots_left <= 5 ? `<span class="chip chip-low">${e.spots_left} ${e.spots_left === 1 ? 'place' : 'places'} left</span>` : e.capacity ? `<span class="chip">${e.spots_left} places left</span>` : ''}</p>
         <p class="event-desc">${esc(e.description || 'More details will be shared by the organizer.')}</p>
         <a class="join-btn" href="event.html?id=${e.id}">${e.registered ? 'View my registration' : 'View event'}</a>
       </div></article>`;
@@ -590,10 +590,12 @@
       const booked = e.capacity ? `${e.registration_count}/${e.capacity} booked` : plural(e.registration_count, 'registration');
       const status = e.is_cancelled ? `<small class="past-label">✕ Cancelled${e.cancel_reason ? ` — ${esc(e.cancel_reason)}` : ''} · everyone refunded and notified</small>` : e.has_started
         ? `<small class="past-label">Finished · ${e.attended_count}/${e.registration_count} attended · ${money(e.revenue_pence)}${e.avg_rating ? ` · ★ ${e.avg_rating}` : ''}</small>`
+        : e.sale_mode === 'product' && !e.product ? `<small class="warn-label">● Published · ⚠️ No product yet — people can't order until you add it</small>`
+        : e.product ? `<small class="ok-label">● Published · 🛍️ ${esc(e.product.name)} · ${e.product.sold} ordered by ${e.product.buyers} ${e.product.buyers === 1 ? 'person' : 'people'}</small>`
         : `<small class="ok-label">● Published · ${booked} · ${e.early_active ? `early bird ${money(e.early_price_pence)} → ${priceLabel(e.price_pence)} (${e.early_sold} sold)` : priceLabel(e.price_pence)} · ${money(e.revenue_pence)} taken${e.is_full ? ' · FULL' : ''}</small>`;
       return `<div class="manage-item${e.has_started ? ' is-past' : ''}">
         <div class="item-main">${photo(e.image_url || e.community_image_url, e.name, 'thumb-photo')}<div><strong>${esc(e.name)}</strong><small>${esc(e.community_name)} · ${esc(formatDate(e.event_date))} · ${esc(e.event_time)} · ${esc(e.venue)}</small>${status}${CC.badges(e, 4)}${e.waitlist_count ? `<small class="muted">⏳ ${plural(e.waitlist_count, 'person', 'people')} on the waitlist</small>` : ''}</div></div>
-        <div class="item-actions"><a class="event-register" href="event.html?id=${e.id}">View</a>${e.has_started || e.checkin_open ? `<button class="event-register" type="button" data-attendance="${e.id}">Attendance${e.has_started ? '' : ` (${e.checked_in_count || 0} in)`}</button>` : ''}${!e.has_started ? `<button class="event-register" type="button" data-edit-event="${e.id}">Edit</button><a class="event-register" href="checkin.html?event=${e.id}">📷 Scan tickets</a><button class="event-register${e.featured ? ' is-on' : ''}" type="button" data-feature="${e.id}" data-on="${e.featured ? 1 : 0}" title="Show on the homepage">${e.featured ? '★ Featured' : '☆ Feature'}</button>${e.price_pence ? `<button class="event-register${e.flash_active ? ' is-on' : ''}" type="button" data-flash="${e.id}">${e.flash_active ? `⚡ ${e.flash_percent}% sale live` : '⚡ Flash sale'}</button>` : ''}` : ''}${e.price_pence && !e.has_started ? `<button class="event-register" type="button" data-promo="${e.id}">% Promo codes${e.promo_count ? ` (${e.promo_count})` : ''}</button>` : ''}<button class="event-register repeat-btn" type="button" data-repeat="${e.id}" title="Create the same event again, one week later">↻ Run again</button>${!e.has_started && !e.is_cancelled ? `<button class="text-btn danger-link" type="button" data-cancel-event="${e.id}" data-name="${esc(e.name)}" data-count="${e.registration_count}">Cancel event</button>` : ''}<button class="text-btn danger-link" type="button" data-delete-event="${e.id}">Delete</button></div>
+        <div class="item-actions"><a class="event-register" href="event.html?id=${e.id}">View</a>${e.sale_mode !== 'product' && (e.has_started || e.checkin_open) ? `<button class="event-register" type="button" data-attendance="${e.id}">Attendance${e.has_started ? '' : ` (${e.checked_in_count || 0} in)`}</button>` : ''}${e.sale_mode === 'product' ? `<button class="event-register${e.product ? '' : ' is-on needs-product'}" type="button" data-product="${e.id}">${e.product ? '🛍️ Product &amp; discounts' : '⚠️ Add your product'}</button><button class="event-register" type="button" data-orders="${e.id}">📋 Orders${e.product ? ` (${e.product.sold})` : ''}</button>${!e.has_started ? `<button class="event-register" type="button" data-edit-event="${e.id}">Edit details</button><a class="event-register" href="checkin.html?event=${e.id}">📷 Scan orders</a>` : ''}` : ''}${e.sale_mode !== 'product' && !e.has_started ? `<button class="event-register" type="button" data-edit-event="${e.id}">Edit</button><a class="event-register" href="checkin.html?event=${e.id}">📷 Scan tickets</a><button class="event-register${e.featured ? ' is-on' : ''}" type="button" data-feature="${e.id}" data-on="${e.featured ? 1 : 0}" title="Show on the homepage">${e.featured ? '★ Featured' : '☆ Feature'}</button>${e.price_pence ? `<button class="event-register${e.flash_active ? ' is-on' : ''}" type="button" data-flash="${e.id}">${e.flash_active ? `⚡ ${e.flash_percent}% sale live` : '⚡ Flash sale'}</button>` : ''}` : ''}${e.price_pence && !e.has_started ? `<button class="event-register" type="button" data-promo="${e.id}">% Promo codes${e.promo_count ? ` (${e.promo_count})` : ''}</button>` : ''}${e.sale_mode !== 'product' ? `<button class="event-register repeat-btn" type="button" data-repeat="${e.id}" title="Create the same event again, one week later">↻ Run again</button>` : ''}${!e.has_started && !e.is_cancelled ? `<button class="text-btn danger-link" type="button" data-cancel-event="${e.id}" data-name="${esc(e.name)}" data-count="${e.registration_count}">Cancel event</button>` : ''}<button class="text-btn danger-link" type="button" data-delete-event="${e.id}">Delete</button></div>
         ${e.price_pence && !e.has_started ? `<form class="flash-form hidden" data-flash-form="${e.id}"><strong>⚡ Flash sale</strong><label>Discount <select name="percent">${[10, 15, 20, 25, 30, 40, 50].map(p => `<option value="${p}"${p === (e.flash_percent || 20) ? ' selected' : ''}>${p}% off</option>`).join('')}</select></label><label>Runs for <select name="hours"><option value="2">2 hours</option><option value="6">6 hours</option><option value="24" selected>24 hours</option><option value="48">48 hours</option><option value="72">3 days</option></select></label><button class="primary-btn" type="submit">${e.flash_active ? 'Restart sale' : 'Start sale & notify members'}</button>${e.flash_active ? `<button class="outline-btn" type="button" data-end-flash="${e.id}">End sale</button><small>Ends in <span data-countdown="${esc(e.flash_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></small>` : ''}</form>` : ''}</div>`;
     }).join('')
       : '<p class="muted">No events published yet.</p>';
@@ -606,7 +608,7 @@
   }
 
   function showPanel(id) {
-    const menuId = id === 'attendancePanel' || id === 'promoPanel' ? 'organizerEventsPanel' : id;
+    const menuId = ['attendancePanel', 'promoPanel', 'productPanel', 'ordersPanel'].includes(id) ? 'organizerEventsPanel' : id;
     document.querySelectorAll('.side-link').forEach(x => x.classList.toggle('selected', x.dataset.panel === menuId));
     document.querySelectorAll('.organizer-panel').forEach(x => x.classList.toggle('hidden', x.id !== id));
     CCCharts.hideTip();
@@ -630,6 +632,10 @@
     const promoBtn = e.target.closest('[data-promo]');
     const delPromo = e.target.closest('[data-delete-promo]');
     if (promoBtn) return openPromo(Number(promoBtn.dataset.promo));
+    const productBtn = e.target.closest('[data-product]');
+    if (productBtn) return openProduct(Number(productBtn.dataset.product));
+    const ordersBtn = e.target.closest('[data-orders]');
+    if (ordersBtn) { e.preventDefault(); return openOrders(Number(ordersBtn.dataset.orders)); }
     const cancelEv = e.target.closest('[data-cancel-event]');
     if (cancelEv) {
       const n = Number(cancelEv.dataset.count);
@@ -743,6 +749,103 @@
   }
   const communityPhoto = photoField(document.querySelector('[data-photo-field=community]'));
   const eventPhoto = photoField(document.querySelector('[data-photo-field=event]'));
+  const productPhotos = [photoField(document.querySelector('[data-photo-field=product1]')), photoField(document.querySelector('[data-photo-field=product2]'))];
+
+  // ---------- one-product events: product, discounts and orders ----------
+  const saleMode = () => (document.querySelector('input[name=sale_mode]:checked') || {}).value || 'ticket';
+  const syncSaleMode = () => {
+    const product = saleMode() === 'product';
+    $('eventForm').classList.toggle('is-product', product);
+    if (!state.editingEventId) $('eventSubmit').textContent = product ? 'Next: add your product →' : 'Publish event';
+  };
+  document.querySelectorAll('input[name=sale_mode]').forEach(r => r.addEventListener('change', syncSaleMode));
+  const tierRows = (boxId, tiers, fromLabel) => {
+    const rows = [...tiers, {}, {}, {}].slice(0, 3);
+    $(boxId).innerHTML = rows.map((t, i) => `<div class="tier-input-row"><span>${fromLabel}</span><input type="number" min="2" step="1" data-tier-min="${i}" value="${t.min ?? ''}" aria-label="${fromLabel} (step ${i + 1})" placeholder="${i === 0 ? 'e.g. 3' : ''}"><span>→</span><input type="number" min="1" max="90" step="1" data-tier-pct="${i}" value="${t.percent ?? ''}" aria-label="Percent off (step ${i + 1})" placeholder="${i === 0 ? '10' : ''}"><span>% off</span></div>`).join('');
+  };
+  const readTiers = boxId => [...$(boxId).querySelectorAll('.tier-input-row')].map(r => ({ min: r.querySelector('[data-tier-min]').value.trim(), percent: r.querySelector('[data-tier-pct]').value.trim() })).filter(t => t.min || t.percent);
+  let productEventId = null;
+  async function openProduct(id, isNew) {
+    productEventId = id;
+    const ev = state.organizer.events.find(x => x.id === id);
+    showPanel('productPanel');
+    clearFieldErrors($('productForm'));
+    setMessage($('productMessage'), '');
+    $('productIntro').textContent = isNew ? 'Step 2 of 2 — your event is published. Now add the one product people will order.' : 'The whole event is about this one product. People choose how many and get one QR code.';
+    $('productTitle').textContent = `Product for “${ev ? ev.name : 'your event'}”`;
+    let p = null;
+    try { p = (await api(`/events/${id}/product`)).product; } catch { p = null; }
+    $('prodName').value = p?.name || '';
+    $('prodUnit').value = p?.unit_label || 'item';
+    $('prodDetails').value = p?.details || '';
+    productPhotos.forEach((f, i) => f.set(p?.images?.[i] || ''));
+    $('prodPrice').value = p ? (p.unit_pence / 100).toFixed(2) : '';
+    $('prodEarly').value = p?.early_pence != null ? (p.early_pence / 100).toFixed(2) : '';
+    $('prodEarlyUntil').value = p?.early_until || '';
+    $('prodStock').value = p?.stock ?? '';
+    $('prodMax').value = p?.max_per_person ?? '';
+    tierRows('qtyTierInputs', p ? p.qty_tiers : [{ min: 3, percent: 10 }, { min: 6, percent: 20 }], 'From');
+    tierRows('volTierInputs', p ? p.volume_tiers : [{ min: 25, percent: 10 }, { min: 50, percent: 20 }], 'When total reaches');
+    productExample();
+    $('prodName').focus();
+  }
+  /** A one-line worked example so the organizer can see how the discounts add up. */
+  function productExample() {
+    const unit = Math.round(Number($('prodPrice').value) * 100);
+    if (!unit) { $('prodExample').innerHTML = ''; return; }
+    const early = $('prodEarly').value ? Math.round(Number($('prodEarly').value) * 100) : null;
+    const q = readTiers('qtyTierInputs').map(t => ({ min: Number(t.min), percent: Number(t.percent) })).filter(t => t.min && t.percent);
+    const vt = readTiers('volTierInputs').map(t => ({ min: Number(t.min), percent: Number(t.percent) })).filter(t => t.min && t.percent);
+    const qty = q.length ? Math.max(...q.map(t => t.min)) : 3;
+    const qp = q.filter(t => qty >= t.min).reduce((a, t) => Math.max(a, t.percent), 0);
+    const vp = vt.length ? Math.max(...vt.map(t => t.percent)) : 0;
+    const each = Math.round((early ?? unit) * (100 - qp) / 100 * (100 - vp) / 100);
+    $('prodExample').innerHTML = `<strong>Example</strong><span>Someone who orders <b>${qty}</b>${early ? ' early' : ''}${vp ? ', once the top group discount is reached,' : ''} pays <b>${money(each)}</b> each instead of ${money(unit)} — <b>${money(each * qty)}</b> in total.</span>`;
+  }
+  $('productForm').addEventListener('input', productExample);
+  $('productForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (productPhotos.some(f => f.uploading)) return setMessage($('productMessage'), 'Please wait for the photo to finish uploading.', 'error');
+    clearFieldErrors($('productForm'));
+    const body = {
+      name: $('prodName').value.trim(), unit_label: $('prodUnit').value.trim(), details: $('prodDetails').value.trim(),
+      images: productPhotos.map(f => document.querySelectorAll('[data-photo-field^=product] [data-photo-value]')[productPhotos.indexOf(f)].value).filter(Boolean),
+      unit_price: $('prodPrice').value.trim(), early_price: $('prodEarly').value.trim(), early_until: $('prodEarlyUntil').value,
+      qty_tiers: readTiers('qtyTierInputs'), volume_tiers: readTiers('volTierInputs'), stock: $('prodStock').value.trim(), max_per_person: $('prodMax').value.trim()
+    };
+    if (!body.name) { setMessage($('productMessage'), 'Add the product name.', 'error'); $('prodName').classList.add('field-error'); $('prodName').focus(); return; }
+    if (!body.unit_price) { setMessage($('productMessage'), 'Add the normal price for one.', 'error'); $('prodPrice').classList.add('field-error'); $('prodPrice').focus(); return; }
+    $('productSubmit').disabled = true;
+    try {
+      const d = await api(`/events/${productEventId}/product`, { method: 'PUT', body });
+      toast(d.message, 'success');
+      await loadOrganizer();
+      showPanel('organizerEventsPanel');
+    } catch (err) {
+      setMessage($('productMessage'), err.message, 'error');
+      const map = { product_name: 'prodName', product_details: 'prodDetails', unit_price: 'prodPrice', early_price: 'prodEarly', early_until: 'prodEarlyUntil', stock: 'prodStock', max_per_person: 'prodMax', unit_label: 'prodUnit', qty_tiers: 'qtyTierInputs', volume_tiers: 'volTierInputs' };
+      const el = map[err.field] && $(map[err.field]);
+      if (el) { el.classList.add('field-error'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); (el.querySelector?.('input') || el).focus?.(); }
+    } finally { $('productSubmit').disabled = false; }
+  });
+  async function openOrders(id) {
+    showPanel('ordersPanel');
+    const box = $('ordersContent');
+    box.innerHTML = '<p class="muted">Loading orders…</p>';
+    try {
+      const d = await api(`/events/${id}/orders`);
+      const ev = state.organizer.events.find(x => x.id === id);
+      const unit = d.product.unit_label || 'item';
+      $('ordersTitle').textContent = `Orders — ${ev ? ev.name : d.product.name}`;
+      $('ordersIntro').textContent = `${d.product.name}. Scan each person's QR code at the event to see how many to give them.`;
+      box.innerHTML = `<div class="attendance-summary"><div><b>${d.totals.items}</b><small>${esc(/(s|x|z|ch|sh)$/.test(unit) ? `${unit}es` : `${unit}s`)} ordered</small></div><div><b>${d.totals.orders}</b><small>orders</small></div><div><b>${d.totals.collected_items}</b><small>handed out</small></div><div><b>${money(d.totals.expected_pence)}</b><small>to collect at today's prices</small></div></div>
+        ${d.stats.next_volume ? `<p class="muted">👥 ${d.stats.next_volume.remaining} more ${esc(/(s|x|z|ch|sh)$/.test(unit) ? `${unit}es` : `${unit}s`)} and everyone gets ${d.stats.next_volume.percent}% off.</p>` : ''}
+        <p><a class="primary-btn" href="checkin.html?event=${id}">📷 Scan orders at the event</a></p>
+        ${d.orders.length ? `<div class="table-wrap"><table class="orders-table"><thead><tr><th>Name</th><th>How many</th><th>Each</th><th>To pay</th><th>Status</th></tr></thead><tbody>
+          ${d.orders.map(o => `<tr><td>${esc(o.holder_name)}</td><td><b>${o.quantity}</b></td><td>${money(o.unit_pence)}</td><td>${money(o.total_pence)}</td><td>${o.status === 'collected' ? '✓ Collected' : 'Waiting'}</td></tr>`).join('')}
+        </tbody></table></div>` : '<p class="muted">No orders yet. Share the event link to get people ordering.</p>'}`;
+    } catch (err) { box.innerHTML = `<p class="muted">${esc(err.message)}</p>`; }
+  }
 
   // --- community form
   CC.locationAutocomplete({
@@ -843,6 +946,8 @@
     $('eventEarlyUntil').value = ev.early_until || '';
     $('eventEarlyLimit').value = ev.early_limit ?? '';
     eventPhoto.set(ev.image_url);
+    document.querySelectorAll('input[name=sale_mode]').forEach(r => { r.checked = r.value === (ev.sale_mode || 'ticket'); r.disabled = true; });
+    syncSaleMode();
     setMessage($('eventMessage'), '');
     $('eventName').focus();
   }
@@ -851,6 +956,8 @@
     $('eventForm').reset();
     $('eventCommunity').disabled = false;
     eventPhoto.set('');
+    document.querySelectorAll('input[name=sale_mode]').forEach(r => { r.disabled = false; });
+    syncSaleMode();
     clearFieldErrors($('eventForm'));
     $('eventFormTitle').textContent = 'Publish an event';
     $('eventSubmit').textContent = 'Publish event';
@@ -875,8 +982,11 @@
     $('eventSubmit').disabled = true;
     setMessage($('eventMessage'), editing ? 'Saving…' : 'Publishing…');
     try {
+      const productMode = !editing && saleMode() === 'product';
+      if (productMode) { body.price = ''; body.capacity = ''; body.early_price = ''; body.early_until = ''; body.early_limit = ''; }
       const d = await api(editing ? `/events/${editing}` : '/events', { method: editing ? 'PUT' : 'POST', body });
       resetEventForm();
+      if (productMode) { await loadOrganizer(); toast('Event published. Now add your product.', 'success'); return openProduct(d.event.id, true); }
       setMessage($('eventMessage'), editing ? `${d.message} “${d.event.name}” has been updated.` : `${d.message} “${d.event.name}” is now listed in public events.`, 'success');
       toast(d.message, 'success');
       await loadOrganizer();

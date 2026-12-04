@@ -36,6 +36,26 @@
     };
   }
 
+  // ---------- product orders (one QR code per order, e.g. "3 × Chocolate box") ----------
+  const ORDERS_KEY = 'cc_offline_orders';
+  function renderOrders(orders) {
+    let box = $('ordersList');
+    if (!box) { box = document.createElement('div'); box.id = 'ordersList'; $('ticketsList').before(box); }
+    const up = (orders || []).filter(o => o.status === 'reserved');
+    box.innerHTML = up.length ? `<h2 class="orders-heading">🛍️ Your orders</h2>${up.map((o, i) => `<article class="ticket-entry">
+        ${CC.ticketCard({ code: o.code, event_name: `${o.quantity} × ${o.product_name}`, community_name: o.event_name, event_date: o.event_date, event_time: o.event_time, venue: o.venue, holder: CC.user?.name, ticket_type: 'order', amount_pence: o.total_pence })}
+        <p class="muted">To pay when you collect: <b>${CC.money(o.total_pence)}</b> (${CC.money(o.unit_pence)} each). Show this QR code and the organizer gives you ${o.quantity}.</p>
+        <div class="detail-actions"><button class="primary-btn" type="button" data-order-full="${i}">⛶ Show at the event</button><a class="outline-btn" href="event.html?id=${o.event_id}">Change order</a></div>
+      </article>`).join('')}<h2 class="orders-heading">🎟 Your tickets</h2>` : '';
+    box.onclick = ev => {
+      const b = ev.target.closest('[data-order-full]');
+      if (!b) return;
+      const o = up[Number(b.dataset.orderFull)];
+      CC.openTicket({ code: o.code, event_name: `${o.quantity} × ${o.product_name}`, community_name: o.event_name, event_date: o.event_date, event_time: o.event_time, venue: o.venue, holder: CC.user?.name, ticket_type: 'order', amount_pence: o.total_pence });
+    };
+  }
+  const savedOrders = () => { try { return JSON.parse(localStorage.getItem(ORDERS_KEY) || '[]'); } catch { return []; } };
+
   async function load() {
     $('refreshTickets').disabled = true;
     try {
@@ -54,11 +74,13 @@
         $('ticketsList').innerHTML = `<div class="empty-inline"><strong>You are logged in as ${user.role === 'organizer' ? 'an organizer' : 'the admin'}</strong><p>Organizers scan tickets on the check-in page.</p>${user.role === 'organizer' ? '<a class="primary-btn" href="checkin.html">📷 Scan tickets</a>' : ''}</div>`;
         return;
       }
-      const { events } = await api('/participant/events');
+      const [{ events }, mine] = await Promise.all([api('/participant/events'), api('/orders/mine').catch(() => ({ orders: [] }))]);
       CC.saveTickets(events, user);
+      try { localStorage.setItem(ORDERS_KEY, JSON.stringify(mine.orders)); } catch { /* storage off */ }
+      renderOrders(mine.orders);
       render(CC.savedTickets());
     } catch (err) {
-      if (err.status === 0) render(CC.savedTickets(), { offline: true });
+      if (err.status === 0) { renderOrders(savedOrders()); render(CC.savedTickets(), { offline: true }); }
       else { $('ticketsStatus').textContent = err.message; toast(err.message, 'error'); }
     } finally { $('refreshTickets').disabled = false; }
   }

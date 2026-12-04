@@ -1,0 +1,145 @@
+'use strict';
+/**
+ * v10 tests: one-product events. An event sells ONE product; people choose how many and get one QR code.
+ * Three stacking discounts (early bird, quantity per person, volume for everyone), stock and per-person limits,
+ * organizer scanning and collection. Run with:  npm test
+ */
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { startFakeGeocoder, startServer, client, tempDir, removeDir, isoDate } = require('./helpers');
+
+let geo, dir, srv, api;
+const S = {};
+async function user(name, email, role = 'participant') {
+  const r = await api('POST', '/api/auth/register', { body: { name, email, password: 'Passw0rd99', role } });
+  assert.equal(r.status, 201, r.text);
+  return r.body.token;
+}
+const order = (token, id, quantity) => api('PUT', `/api/events/${id}/order`, { token, body: { quantity } });
+
+before(async () => {
+  geo = await startFakeGeocoder();
+  dir = tempDir();
+  srv = await startServer({ dir, geocoderUrl: geo.url });
+  api = client(srv.base);
+  S.org = await user('Gina Grower', 'gina10@example.com', 'organizer');
+  S.other = await user('Oscar Other', 'oscar10@example.com', 'organizer');
+  S.ana = await user('Ana Able', 'ana10@example.com');
+  S.ben = await user('Ben Baker', 'ben10@example.com');
+  S.cat = await user('Cat Cole', 'cat10@example.com');
+  S.community = (await api('POST', '/api/communities', { token: S.org, body: { name: 'Linthorpe Gardeners', category: 'Arts & Hobbies', description: 'Friendly gardening group that meets every Saturday.', town: 'Middlesbrough', latitude: 54.57, longitude: -1.23 } })).body.community.id;
+  const ev = await api('POST', '/api/events', { token: S.org, body: { community_id: S.community, name: 'Spring Plant Sale', event_date: isoDate(10), event_time: '10:00', venue: 'Albert Park' } });
+  assert.equal(ev.status, 201, ev.text);
+  S.event = ev.body.event.id;
+});
+after(async () => { await srv?.stop(); await geo?.close(); removeDir(dir); });
+
+test('organizer adds one product with three discounts; the event becomes a product event', async () => {
+  const bad = await api('PUT', `/api/events/${S.event}/product`, { token: S.org, body: { name: 'Tomato plant', unit_price: '2', early_price: '3', early_until: `${isoDate(3)}T23:59` } });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.field, 'early_price');
+  const notMine = await api('PUT', `/api/events/${S.event}/product`, { token: S.other, body: { name: 'X', unit_price: '1' } });
+  assert.equal(notMine.status, 403);
+  const r = await api('PUT', `/api/events/${S.event}/product`, { token: S.org, body: {
+    name: 'Tomato plant', unit_label: 'plant', details: 'Healthy young tomato plant in a 9 cm pot.', unit_price: '2.00',
+    early_price: '1.60', early_until: `${isoDate(3)}T23:59`,
+    qty_tiers: [{ min: 3, percent: 10 }, { min: 6, percent: 20 }], volume_tiers: [{ min: 10, percent: 10 }, { min: 20, percent: 25 }],
+    stock: 25, max_per_person: 8
+  } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.body.product.unit_pence, 200);
+  const ev = (await api('GET', `/api/events/${S.event}`)).body.event;
+  assert.equal(ev.sale_mode, 'product');
+  assert.equal(ev.product.name, 'Tomato plant');
+  assert.equal(ev.product.now_pence, 160, 'early-bird price shown on cards');
+});
+
+test('ticket booking is blocked for product events', async () => {
+  const r = await api('POST', `/api/events/${S.event}/register`, { token: S.ana });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.code, 'PRODUCT_EVENT');
+});
+
+test('quote: early bird and quantity discounts stack', async () => {
+  const d = (await api('GET', `/api/events/${S.event}/product?qty=6`)).body;
+  assert.equal(d.early_open, true);
+  assert.equal(d.quote.base_pence, 160);
+  assert.equal(d.quote.qty_percent, 20);
+  assert.equal(d.quote.volume_percent, 0);
+  assert.equal(d.quote.unit_pence, 128); // 160 x 0.8
+  assert.equal(d.quote.total_pence, 768);
+});
+
+test('one order = one QR code; changing the quantity keeps the same code; limits are enforced', async () => {
+  const a = await order(S.ana, S.event, 3);
+  assert.equal(a.status, 201, a.text);
+  assert.match(a.body.order.code, /^ord-[a-f0-9]{16}$/);
+  assert.equal(a.body.order.unit_pence, 144); // 160 x 0.9
+  S.anaCode = a.body.order.code;
+  const tooMany = await order(S.ana, S.event, 9);
+  assert.equal(tooMany.status, 400);
+  assert.match(tooMany.body.error, /up to 8/);
+  const upd = await order(S.ana, S.event, 6);
+  assert.equal(upd.status, 200);
+  assert.equal(upd.body.order.code, S.anaCode);
+  assert.equal(upd.body.order.quantity, 6);
+  const notParticipant = await order(S.org, S.event, 1);
+  assert.equal(notParticipant.status, 403);
+});
+
+test('volume discount unlocks for everyone, including earlier buyers', async () => {
+  const b = await order(S.ben, S.event, 4); // total 10 → 10% for everyone
+  assert.equal(b.status, 201);
+  assert.deepEqual(b.body.unlocked, { percent: 10, sold: 10 });
+  const ana = (await api('GET', `/api/events/${S.event}/product`, { token: S.ana })).body.my_order;
+  assert.equal(ana.volume_percent, 10);
+  assert.equal(ana.unit_pence, Math.round(160 * 0.8 * 0.9)); // early + 6 items + group
+  const notes = (await api('GET', '/api/notifications', { token: S.ana })).body.notifications;
+  assert.ok(notes.some(n => n.type === 'price_drop'), 'earlier buyer told about the price drop');
+});
+
+test('stock: orders stop when the product runs out', async () => {
+  await order(S.cat, S.event, 8); // 18 of 25
+  const over = await order(S.ana, S.event, 8 + 6 > 8 ? 8 : 8); // Ana 6 → 8 would be 20: fine
+  assert.equal(over.status, 200);
+  const st = (await api('GET', `/api/events/${S.event}/product`)).body.stats;
+  assert.equal(st.sold, 20);
+  assert.equal(st.volume_percent, 25);
+  const dave = await user('Dave Dunn', 'dave10@example.com');
+  const r = await order(dave, S.event, 6);
+  assert.equal(r.status, 400);
+  assert.match(r.body.error, /Only 5 left/);
+});
+
+test('organizer scans the QR, sees name and quantity, marks collected once; price is locked', async () => {
+  const other = await api('GET', `/api/orders/${S.anaCode}`, { token: S.other });
+  assert.equal(other.status, 403);
+  const scan = await api('GET', `/api/orders/${S.anaCode}`, { token: S.org });
+  assert.equal(scan.status, 200);
+  assert.equal(scan.body.order.holder_name, 'Ana Able');
+  assert.equal(scan.body.order.quantity, 8);
+  assert.equal(scan.body.order.status, 'reserved');
+  const c = await api('POST', `/api/orders/${S.anaCode}/collect`, { token: S.org });
+  assert.equal(c.status, 200);
+  assert.equal(c.body.order.status, 'collected');
+  assert.equal(c.body.totals.collected_items, 8);
+  const again = await api('POST', `/api/orders/${S.anaCode}/collect`, { token: S.org });
+  assert.equal(again.body.already, true);
+  const change = await order(S.ana, S.event, 2);
+  assert.equal(change.status, 400, 'a collected order cannot be changed');
+  const list = (await api('GET', `/api/events/${S.event}/orders`, { token: S.org })).body;
+  assert.equal(list.totals.orders, 3);
+  assert.equal(list.totals.collected_items, 8);
+  const mine = (await api('GET', '/api/orders/mine', { token: S.ana })).body.orders;
+  assert.equal(mine[0].status, 'collected');
+  assert.equal(mine[0].product_name, 'Tomato plant');
+});
+
+test('participant can cancel a reserved order; a random code is rejected', async () => {
+  const r = await api('DELETE', `/api/events/${S.event}/order`, { token: S.ben });
+  assert.equal(r.status, 200);
+  const st = (await api('GET', `/api/events/${S.event}/product`)).body.stats;
+  assert.equal(st.sold, 16);
+  const bad = await api('GET', '/api/orders/ord-0000000000000000', { token: S.org });
+  assert.equal(bad.status, 404);
+});

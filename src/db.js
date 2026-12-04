@@ -251,6 +251,44 @@ const migrations = [
       CREATE INDEX IF NOT EXISTS idx_reports_event ON reports(event_id);
       CREATE INDEX IF NOT EXISTS idx_modlog_created ON moderation_log(created_at);
     `);
+  },
+  // 8 — one-product events ("Community e-Shop"): the product, its three discounts, and one order (one QR code) per person
+  db => {
+    addColumn(db, 'events', 'sale_mode', "TEXT NOT NULL DEFAULT 'ticket'");
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS event_products(
+        event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        details TEXT DEFAULT '',
+        images TEXT DEFAULT '[]',
+        unit_label TEXT DEFAULT 'item',
+        unit_pence INTEGER NOT NULL CHECK(unit_pence > 0),
+        early_pence INTEGER,
+        early_until TEXT,
+        qty_tiers TEXT DEFAULT '[]',
+        volume_tiers TEXT DEFAULT '[]',
+        stock INTEGER,
+        max_per_person INTEGER,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS product_orders(
+        id INTEGER PRIMARY KEY,
+        event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        quantity INTEGER NOT NULL CHECK(quantity > 0),
+        code TEXT NOT NULL UNIQUE,
+        early INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'reserved' CHECK(status IN('reserved','collected','cancelled')),
+        amount_pence INTEGER,
+        collected_at TEXT,
+        collected_by INTEGER,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_orders_event ON product_orders(event_id, status);
+      CREATE INDEX IF NOT EXISTS idx_orders_user ON product_orders(user_id, status);
+    `);
   }
 ];
 
@@ -601,6 +639,51 @@ function ensureDemoContent(db, owner, feePercent) {
   }
 }
 
+/** Three one-product demo events (chocolates, race medals, church gift bags) with some orders already placed. */
+const DEMO_SHOP = [
+  { community: 'Sunday Table', name: 'Chocolate Tasting Evening', days: 6, time: '18:00', venue: "Teesside University Students' Union, Middlesbrough",
+    desc: 'A relaxed evening of chocolate and conversation. Pre-order how many chocolate boxes you want, bring your QR code, and collect them on the night.',
+    product: { name: 'Milk Chocolate Gift Box', unit_label: 'box', images: ['/images/product-chocolate.svg', '/images/product-chocolate-2.svg'],
+      details: 'A box of 9 hand-finished milk chocolate truffles from a local Teesside chocolatier. 120 g. Contains milk and soya; may contain nuts. Lovely to share, or to keep for yourself.',
+      unit: 150, early: 120, earlyDays: 2, qty: [{ min: 3, percent: 10 }, { min: 6, percent: 20 }], volume: [{ min: 25, percent: 10 }, { min: 50, percent: 20 }, { min: 100, percent: 30 }],
+      stock: 150, max: 10, orders: [3, 1, 2, 6, 1, 4, 2, 3, 1, 5, 2, 1, 3, 4] } },
+  { community: 'Weekend Run Club', name: 'Albert Park Winter 5K', days: 15, time: '09:30', venue: 'Albert Park main gates, Linthorpe Road, Middlesbrough',
+    desc: 'Our friendly winter 5K for every pace. Order as many finisher medals as you like: one for you, and extras for family and friends who cheer you on.',
+    product: { name: 'Winter 5K Finisher Medal', unit_label: 'medal', images: ['/images/product-medal.svg'],
+      details: 'A solid metal finisher medal, 6 cm across, with a teal ribbon and the Winter Run 2026 design. Collect your medals at the finish line by showing your QR code.',
+      unit: 600, early: 500, earlyDays: 7, qty: [{ min: 2, percent: 10 }, { min: 4, percent: 20 }], volume: [{ min: 50, percent: 10 }, { min: 100, percent: 15 }],
+      stock: 300, max: 6, orders: [1, 2, 1, 4, 3, 1, 2, 6, 1, 2, 3, 1, 2, 1, 4, 2, 1, 3, 2, 1, 5, 2, 3, 1, 4, 2] } },
+  { community: 'Faith & Fellowship', name: 'Christmas Gift Bag Collection', days: 20, time: '11:00', venue: "St Mary's Community Hall, Middlesbrough",
+    desc: 'Order Christmas gift bags for your family, neighbours or someone who needs a little cheer. Bring your QR code to the hall and collect your bags.',
+    product: { name: 'Christmas Gift Bag', unit_label: 'bag', images: ['/images/product-giftbag.svg'],
+      details: 'A festive gift bag with a hot chocolate sachet, a small candle, a Christmas card and seasonal treats. Every bag is packed by our volunteers.',
+      unit: 400, early: 350, earlyDays: 10, qty: [{ min: 3, percent: 10 }, { min: 5, percent: 15 }], volume: [{ min: 20, percent: 10 }, { min: 40, percent: 20 }],
+      stock: 80, max: 5, orders: [3, 1, 1, 2, 3, 1, 2, 1] } }
+];
+
+function ensureDemoShop(db) {
+  const participants = db.prepare("SELECT id FROM users WHERE role = 'participant' AND email LIKE '%@demo.communityconnect.local' ORDER BY id").all().map(x => x.id);
+  for (const d of DEMO_SHOP) {
+    const c = db.prepare('SELECT id FROM communities WHERE name = ?').get(d.community);
+    if (!c || db.prepare('SELECT 1 FROM events WHERE community_id = ? AND name = ?').get(c.id, d.name)) continue;
+    const p = d.product;
+    db.transaction(() => {
+      const eventId = Number(db.prepare(`INSERT INTO events(community_id, name, event_date, event_time, venue, description, image_url, price_pence, capacity, sale_mode, status, created_at)
+        VALUES(?, ?, ?, ?, ?, ?, ?, 0, NULL, 'product', 'published', ?)`).run(c.id, d.name, isoDate(d.days), d.time, d.venue, d.desc, p.images[0], sqlDate(-5)).lastInsertRowid);
+      db.prepare(`INSERT INTO event_products(event_id, name, details, images, unit_label, unit_pence, early_pence, early_until, qty_tiers, volume_tiers, stock, max_per_person, created_at, updated_at)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(eventId, p.name, p.details, JSON.stringify(p.images), p.unit_label, p.unit, p.early,
+        `${isoDate(p.earlyDays)}T23:59`, JSON.stringify(p.qty), JSON.stringify(p.volume), p.stock, p.max, sqlDate(-5), sqlDate(-5));
+      p.orders.slice(0, participants.length).forEach((qty, i) => {
+        const uid = participants[(i * 7 + eventId) % participants.length];
+        if (db.prepare('SELECT 1 FROM product_orders WHERE event_id = ? AND user_id = ?').get(eventId, uid)) return;
+        db.prepare('INSERT OR IGNORE INTO memberships(user_id, community_id, joined_at) VALUES(?, ?, ?)').run(uid, c.id, sqlDate(-4));
+        db.prepare(`INSERT INTO product_orders(event_id, user_id, quantity, code, early, status, created_at, updated_at)
+          VALUES(?, ?, ?, ?, 1, 'reserved', ?, ?)`).run(eventId, uid, qty, `ord-${require('crypto').randomBytes(8).toString('hex')}`, sqlDate(-4 + (i % 4)), sqlDate(-4 + (i % 4)));
+      });
+    })();
+  }
+}
+
 /** Fuller stories for the demo communities (two short paragraphs each), shown first on a new member's welcome page. */
 const DEMO_STORIES = {
   'Teesside Tech Collective': 'Teesside Tech Collective started in 2023 when a handful of students and local developers kept bumping into each other at the same café, laptops open, stuck on the same kinds of problems. They began meeting on purpose: one evening a month, a short talk, pizza and plenty of time to help each other out. Word spread through the university and local companies, and the group has grown into one of the friendliest tech communities in Middlesbrough.\n\nYou do not need to be an expert to belong here. Some members are writing their first lines of code; others have worked in the industry for years. What we share is curiosity and a habit of helping. Come to a beginner workshop, try a hack night, or just turn up for the conversation. Everyone who walks in is welcomed by name.',
@@ -636,7 +719,7 @@ function refreshDemoExtras(db, feePercent = 10) {
   const owner = db.prepare("SELECT id FROM users WHERE email = 'demo-organizer@communityconnect.local'").get();
   if (!owner) return;
   if (!refreshDemoExtras.done) { refreshDemoExtras.done = new WeakSet(); }
-  if (!refreshDemoExtras.done.has(db)) { ensureDemoContent(db, owner, feePercent); ensureDemoReports(db, owner.id); ensureDemoStories(db); refreshDemoExtras.done.add(db); }
+  if (!refreshDemoExtras.done.has(db)) { ensureDemoContent(db, owner, feePercent); ensureDemoReports(db, owner.id); ensureDemoStories(db); ensureDemoShop(db); refreshDemoExtras.done.add(db); }
   const tc = db.prepare("SELECT id FROM communities WHERE name = 'Teesside Tech Collective' AND owner_id = ?").get(owner.id);
   const nowD = new Date();
   const nowLocal = localStamp(nowD);
