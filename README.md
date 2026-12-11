@@ -74,6 +74,29 @@ Suggested demo:
 3. **Participant** — *Events* → open your event → *Log in / Register to take part* → create a participant account → **Join** (step 1) → **Register** (step 2). *My dashboard* shows the community and the event.
 4. **Persistence** — stop the server (Ctrl+C), `npm start` again, log in: everything is still there.
 
+## What's new in v11: timeline discounts, members' reward and Community Credits
+
+Based on the professor's feedback on v10. **The organizer chooses** which ideas to use for each product event.
+
+1. **Timeline (up to 3 stages).** For example Early bird 25% off → Mid bird 15% off → Late bird 5% off → normal price → event day. The event page shows the stages on a timeline with "You are here" and a countdown. People keep the stage they ordered in.
+2. **Buy more, pay less** (unchanged): the more *you* order, the bigger your % off.
+3. **Community discount: the organizer picks one.**
+   - **👥 Together we save** (our idea): the more everyone orders in total, the bigger the discount for everyone.
+   - **🤝 Members' reward** (the professor's idea): every member of the community earns the same % back on every order, from the very first item. Everyone gets it, together.
+   - **None.**
+4. **How discounts are given: the organizer picks.**
+   - **💷 Lower price now**, or
+   - **💳 Community Credits**, like a Tesco Clubcard. People pay the normal price and get the discounts back as credits. Credits belong to that community and are spent on the next order there: the organizer's scanner offers *"Use Priya's £1.90 credits"* when collecting. The members' reward is always paid as credits.
+
+Participants see their balances on **My page → Your Community Credits**.
+
+**Try it:**
+- *Albert Park Winter 5K*: three time stages, members' reward, everything as credits (the professor's version).
+- *Chocolate Tasting Evening*: two stages, together we save, lower price (our version).
+- *Christmas Gift Bag Collection*: members' reward plus lower price (a mix).
+
+**Under the hood:** migration 9 adds `event_products.time_tiers`, `community_mode`, `member_percent`, `reward_as`; `product_orders.time_percent`, `time_stage`, `credits_used_pence`, `credits_earned_pence`; and a `credits` ledger table. An old single early-bird price is converted into the first time stage automatically. New endpoint: `GET /api/credits/mine`. Collecting accepts `{ "use_credits": true|false }`. Tests: `test/v10.test.js` (10 tests).
+
 ## What's new in v10: one product per event (Community e-Shop)
 
 The professor's idea: an event can be built around **one product** (chocolates, race medals, church gift bags). People choose **how many** they want and get **one QR code** for the whole order. At the event the organizer scans it, sees for example *"Priya – 3 boxes"*, hands them over and taps **Collected**. Everything stays community-based: community → event → product.

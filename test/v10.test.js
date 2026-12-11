@@ -35,14 +35,15 @@ before(async () => {
 after(async () => { await srv?.stop(); await geo?.close(); removeDir(dir); });
 
 test('organizer adds one product with three discounts; the event becomes a product event', async () => {
-  const bad = await api('PUT', `/api/events/${S.event}/product`, { token: S.org, body: { name: 'Tomato plant', unit_price: '2', early_price: '3', early_until: `${isoDate(3)}T23:59` } });
-  assert.equal(bad.status, 400);
-  assert.equal(bad.body.field, 'early_price');
+  const bad = await api('PUT', `/api/events/${S.event}/product`, { token: S.org, body: { name: 'Tomato plant', unit_price: '2',
+    time_tiers: [{ name: 'Early bird', until: `${isoDate(2)}T23:59`, percent: 10 }, { name: 'Mid bird', until: `${isoDate(4)}T23:59`, percent: 20 }] } });
+  assert.equal(bad.status, 400, 'a later stage cannot give more off than an earlier one');
+  assert.equal(bad.body.field, 'time_tiers');
   const notMine = await api('PUT', `/api/events/${S.event}/product`, { token: S.other, body: { name: 'X', unit_price: '1' } });
   assert.equal(notMine.status, 403);
   const r = await api('PUT', `/api/events/${S.event}/product`, { token: S.org, body: {
     name: 'Tomato plant', unit_label: 'plant', details: 'Healthy young tomato plant in a 9 cm pot.', unit_price: '2.00',
-    early_price: '1.60', early_until: `${isoDate(3)}T23:59`,
+    time_tiers: [{ name: 'Early bird', until: `${isoDate(3)}T23:59`, percent: 20 }, { name: 'Mid bird', until: `${isoDate(6)}T23:59`, percent: 10 }],
     qty_tiers: [{ min: 3, percent: 10 }, { min: 6, percent: 20 }], volume_tiers: [{ min: 10, percent: 10 }, { min: 20, percent: 25 }],
     stock: 25, max_per_person: 8
   } });
@@ -52,6 +53,7 @@ test('organizer adds one product with three discounts; the event becomes a produ
   assert.equal(ev.sale_mode, 'product');
   assert.equal(ev.product.name, 'Tomato plant');
   assert.equal(ev.product.now_pence, 160, 'early-bird price shown on cards');
+  assert.equal(ev.product.stage.name, 'Early bird');
 });
 
 test('ticket booking is blocked for product events', async () => {
@@ -62,8 +64,8 @@ test('ticket booking is blocked for product events', async () => {
 
 test('quote: early bird and quantity discounts stack', async () => {
   const d = (await api('GET', `/api/events/${S.event}/product?qty=6`)).body;
-  assert.equal(d.early_open, true);
-  assert.equal(d.quote.base_pence, 160);
+  assert.equal(d.current_stage.name, 'Early bird');
+  assert.equal(d.quote.time_percent, 20);
   assert.equal(d.quote.qty_percent, 20);
   assert.equal(d.quote.volume_percent, 0);
   assert.equal(d.quote.unit_pence, 128); // 160 x 0.8
@@ -92,6 +94,7 @@ test('volume discount unlocks for everyone, including earlier buyers', async () 
   assert.equal(b.status, 201);
   assert.deepEqual(b.body.unlocked, { percent: 10, sold: 10 });
   const ana = (await api('GET', `/api/events/${S.event}/product`, { token: S.ana })).body.my_order;
+  assert.equal(ana.stage, 'Early bird', 'the stage you ordered in is locked in');
   assert.equal(ana.volume_percent, 10);
   assert.equal(ana.unit_pence, Math.round(160 * 0.8 * 0.9)); // early + 6 items + group
   const notes = (await api('GET', '/api/notifications', { token: S.ana })).body.notifications;
@@ -142,4 +145,55 @@ test('participant can cancel a reserved order; a random code is rejected', async
   assert.equal(st.sold, 16);
   const bad = await api('GET', '/api/orders/ord-0000000000000000', { token: S.org });
   assert.equal(bad.status, 404);
+});
+
+test("members' reward as credits: everyone pays the normal price and earns credits; credits are spent at the next collection", async () => {
+  const ev = await api('POST', '/api/events', { token: S.org, body: { community_id: S.community, name: 'Seed Swap', event_date: isoDate(12), event_time: '10:00', venue: 'Albert Park' } });
+  const id = ev.body.event.id;
+  const r = await api('PUT', `/api/events/${id}/product`, { token: S.org, body: {
+    name: 'Seed packet', unit_label: 'packet', unit_price: '1.00',
+    time_tiers: [{ name: 'Early bird', until: `${isoDate(2)}T23:59`, percent: 20 }],
+    qty_tiers: [{ min: 5, percent: 10 }], community_mode: 'members', member_percent: 10, reward_as: 'credits', volume_tiers: [{ min: 5, percent: 50 }]
+  } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.body.product.community_mode, 'members');
+  assert.deepEqual(r.body.product.volume_tiers, [], 'group steps are ignored in members mode');
+  const o = await order(S.cat, id, 5);
+  assert.equal(o.status, 201);
+  // Pays the full £5.00; discounts come back as credits: 500 - (100 x .8 x .9 = 72 x 5 = 360) = 140, plus 10% of £5.00 = 50 → 190
+  assert.equal(o.body.order.total_pence, 500);
+  assert.equal(o.body.order.credits_pence, 190);
+  const c = await api('POST', `/api/orders/${o.body.order.code}/collect`, { token: S.org });
+  assert.equal(c.body.credits_earned_pence, 190);
+  assert.equal(c.body.cash_pence, 500);
+  const mine = (await api('GET', '/api/credits/mine', { token: S.cat })).body;
+  assert.equal(mine.balances[0].balance_pence, 190);
+  assert.equal(mine.balances[0].community_name, 'Linthorpe Gardeners');
+
+  // Next order in the same community: credits are offered and spent at collection.
+  const ev2 = await api('POST', '/api/events', { token: S.org, body: { community_id: S.community, name: 'Bulb Day', event_date: isoDate(14), event_time: '10:00', venue: 'Albert Park' } });
+  const id2 = ev2.body.event.id;
+  await api('PUT', `/api/events/${id2}/product`, { token: S.org, body: { name: 'Tulip bulbs', unit_price: '3', community_mode: 'none' } });
+  const o2 = await order(S.cat, id2, 1);
+  const scan = await api('GET', `/api/orders/${o2.body.order.code}`, { token: S.org });
+  assert.equal(scan.body.order.credits_balance_pence, 190);
+  assert.equal(scan.body.order.credits_usable_pence, 190);
+  const c2 = await api('POST', `/api/orders/${o2.body.order.code}/collect`, { token: S.org, body: { use_credits: true } });
+  assert.equal(c2.body.cash_pence, 110);
+  assert.equal(c2.body.credits_used_pence, 190);
+  assert.equal((await api('GET', '/api/credits/mine', { token: S.cat })).body.total_pence, 0);
+});
+
+test('time stages: once a stage ends the next one applies, and after the last one it is the normal price', async () => {
+  const ev = await api('POST', '/api/events', { token: S.org, body: { community_id: S.community, name: 'Compost Day', event_date: isoDate(20), event_time: '10:00', venue: 'Albert Park' } });
+  const id = ev.body.event.id;
+  const past = `${isoDate(-1)}T09:00`;
+  const r = await api('PUT', `/api/events/${id}/product`, { token: S.org, body: { name: 'Compost bag', unit_price: '4', community_mode: 'none',
+    time_tiers: [{ name: 'Early bird', until: past, percent: 30 }, { name: 'Mid bird', until: `${isoDate(5)}T23:59`, percent: 15 }, { name: 'Late bird', until: `${isoDate(10)}T23:59`, percent: 5 }] } });
+  assert.equal(r.status, 200, r.text);
+  const d = (await api('GET', `/api/events/${id}/product?qty=1`)).body;
+  assert.equal(d.current_stage.name, 'Mid bird');
+  assert.equal(d.quote.unit_pence, 340);
+  const late = await api('PUT', `/api/events/${id}/product`, { token: S.org, body: { name: 'Compost bag', unit_price: '4', time_tiers: [{ name: 'Early bird', until: `${isoDate(25)}T09:00`, percent: 30 }] } });
+  assert.equal(late.status, 400, 'a stage cannot end after the event starts');
 });

@@ -1,13 +1,13 @@
 {
   "name": "community-connect",
-  "version": "10.0.0",
+  "version": "11.0.0",
   "private": true,
   "description": "Community Connect \u2014 location-based community discovery platform (Express + SQLite)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test --test-concurrency=1 test/api.test.js test/v5.test.js test/v6.test.js test/v7.test.js",
+    "test": "node --test --test-concurrency=1 test/api.test.js test/v5.test.js test/v6.test.js test/v7.test.js test/v10.test.js",
     "check": "node scripts/check.js"
   },
   "engines": {

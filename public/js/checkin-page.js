@@ -32,12 +32,18 @@
     const title = o.status === 'collected' ? (already ? `Already collected${time ? ` at ${time}` : ''}` : 'Collected — thank you!') : `Order for ${o.holder_name}`;
     showResult(kind, title, `<div class="order-result">${o.product_image ? `<img src="${esc(o.product_image)}" alt="">` : ''}
         <div><p class="order-big">${esc(o.holder_name)} – ${plural(o.quantity, esc(o.unit_label || 'item'))}</p>
-        <p class="order-pay">${esc(o.product_name)} · ${o.status === 'collected' ? 'Paid' : 'To pay'}: <b>${money(o.total_pence)}</b> <small>(${money(o.unit_pence)} each)</small></p>
-        ${o.status === 'reserved' ? `<button class="primary-btn collect-btn" type="button" id="collectOrder">✓ Given ${o.quantity} — mark collected</button>` : ''}</div></div>
+        ${o.status === 'collected'
+          ? `<p class="order-pay">${esc(o.product_name)} · Paid <b>${money(o.cash_due_pence)}</b>${o.credits_used_pence ? ` + ${money(o.credits_used_pence)} in credits` : ''}${o.credits_earned_pence ? ` · earned <b>${money(o.credits_earned_pence)}</b> credits` : ''}</p>`
+          : `<p class="order-pay">${esc(o.product_name)} · Total <b>${money(o.total_pence)}</b> <small>(${money(o.unit_pence)} each)</small></p>
+            ${o.credits_usable_pence ? `<label class="use-credits"><input type="checkbox" id="useCredits" checked> Use ${esc(o.holder_name.split(' ')[0])}'s <b>${money(o.credits_usable_pence)}</b> Community Credits</label>` : ''}
+            <p class="order-due">Take: <b id="cashDue">${money(o.total_pence - o.credits_usable_pence)}</b></p>
+            ${o.credits_pence ? `<p class="order-earn">💳 They will earn <b>${money(o.credits_pence)}</b> credits</p>` : ''}
+            <button class="primary-btn collect-btn" type="button" id="collectOrder">✓ Given ${o.quantity} — mark collected</button>`}</div></div>
       <p class="result-count">${t.collected_items} of ${t.items} ${esc(many(o.unit_label || 'item'))} handed out · ${t.collected_orders} of ${t.orders} orders</p>`);
+    $('useCredits')?.addEventListener('change', () => { $('cashDue').textContent = money(o.total_pence - ($('useCredits').checked ? o.credits_usable_pence : 0)); });
     $('collectOrder')?.addEventListener('click', async () => {
       $('collectOrder').disabled = true;
-      try { const r = await api(`/orders/${o.code}/collect`, { method: 'POST' }); showOrder(r, r.already); toast(r.message, 'success'); if (canVibrate()) navigator.vibrate(120); loadEventStats(); }
+      try { const r = await api(`/orders/${o.code}/collect`, { method: 'POST', body: { use_credits: $('useCredits') ? $('useCredits').checked : false } }); showOrder(r, r.already); toast(r.message, 'success'); if (canVibrate()) navigator.vibrate(120); loadEventStats(); }
       catch (err) { showResult('bad', 'Could not mark collected', `<p>${esc(err.message)}</p>`); }
     });
     if ($('eventPick').value !== String(o.event_id)) $('eventPick').value = String(o.event_id);

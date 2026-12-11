@@ -173,7 +173,7 @@
         <h4><a href="event.html?id=${e.id}">${esc(e.name)}</a></h4>
         <p class="event-when">📅 ${esc(formatDate(e.event_date))} · ◷ ${esc(e.event_time)}</p>
         <p class="event-where">⌖ ${esc(e.venue)}${e.community_town && !String(e.venue).toLowerCase().includes(e.community_town.toLowerCase()) ? ', ' + esc(e.community_town) : ''}</p>
-        <p class="event-chips">${e.product ? `<span class="chip chip-early">🛍️ ${esc(e.product.name)} · ${money(e.product.now_pence)} each</span>${e.product.next_volume ? `<span class="chip">👥 ${e.product.next_volume.remaining} more → ${e.product.next_volume.percent}% off</span>` : ''}` : e.flash_active ? `<span class="chip chip-flash">⚡ ${money(e.current_price_pence)} <s>${money(e.price_pence)}</s></span><span class="chip chip-timer">⏳ <span data-countdown="${esc(e.flash_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></span>` : e.early_active ? `<span class="chip chip-early">Early bird ${money(e.early_price_pence)} <s>${money(e.price_pence)}</s></span><span class="chip chip-timer">⏳ <span data-countdown="${esc(e.early_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></span>` : `<span class="chip">${priceLabel(e.price_pence)}</span>`}${e.is_full ? '<span class="chip chip-full">Full</span>' : e.spots_left != null && e.spots_left <= 5 ? `<span class="chip chip-low">${e.spots_left} ${e.spots_left === 1 ? 'place' : 'places'} left</span>` : e.capacity ? `<span class="chip">${e.spots_left} places left</span>` : ''}</p>
+        <p class="event-chips">${e.product ? `<span class="chip chip-early">🛍️ ${esc(e.product.name)} · ${money(e.product.now_pence)} each</span>${e.product.stage ? `<span class="chip chip-timer">⏰ ${esc(e.product.stage.name)} ${e.product.stage.percent}% off</span>` : ''}${e.product.community_mode === 'members' ? `<span class="chip">🤝 Members get ${e.product.member_percent}% back</span>` : e.product.next_volume ? `<span class="chip">👥 ${e.product.next_volume.remaining} more → ${e.product.next_volume.percent}% off</span>` : ''}${e.product.reward_as === 'credits' ? '<span class="chip">💳 Credits</span>' : ''}` : e.flash_active ? `<span class="chip chip-flash">⚡ ${money(e.current_price_pence)} <s>${money(e.price_pence)}</s></span><span class="chip chip-timer">⏳ <span data-countdown="${esc(e.flash_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></span>` : e.early_active ? `<span class="chip chip-early">Early bird ${money(e.early_price_pence)} <s>${money(e.price_pence)}</s></span><span class="chip chip-timer">⏳ <span data-countdown="${esc(e.early_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></span>` : `<span class="chip">${priceLabel(e.price_pence)}</span>`}${e.is_full ? '<span class="chip chip-full">Full</span>' : e.spots_left != null && e.spots_left <= 5 ? `<span class="chip chip-low">${e.spots_left} ${e.spots_left === 1 ? 'place' : 'places'} left</span>` : e.capacity ? `<span class="chip">${e.spots_left} places left</span>` : ''}</p>
         <p class="event-desc">${esc(e.description || 'More details will be shared by the organizer.')}</p>
         <a class="join-btn" href="event.html?id=${e.id}">${e.registered ? 'View my registration' : 'View event'}</a>
       </div></article>`;
@@ -765,6 +765,31 @@
   };
   const readTiers = boxId => [...$(boxId).querySelectorAll('.tier-input-row')].map(r => ({ min: r.querySelector('[data-tier-min]').value.trim(), percent: r.querySelector('[data-tier-pct]').value.trim() })).filter(t => t.min || t.percent);
   let productEventId = null;
+  const radioVal = name => (document.querySelector(`input[name=${name}]:checked`) || {}).value;
+  const setRadio = (name, value) => document.querySelectorAll(`input[name=${name}]`).forEach(r => { r.checked = r.value === value; });
+  const syncCommunityMode = () => {
+    $('groupFields').classList.toggle('hidden', radioVal('community_mode') !== 'group');
+    $('memberFields').classList.toggle('hidden', radioVal('community_mode') !== 'members');
+  };
+  document.querySelectorAll('input[name=community_mode]').forEach(r => r.addEventListener('change', () => { syncCommunityMode(); productExample(); }));
+  document.querySelectorAll('input[name=reward_as]').forEach(r => r.addEventListener('change', productExample));
+  /** datetime-local value for `days` from today at 23:59, but never after the event starts. */
+  const stageDefault = (days, ev) => {
+    const d = new Date(); d.setDate(d.getDate() + days);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T23:59`;
+    const start = ev ? `${ev.event_date}T${ev.event_time}` : null;
+    return start && iso >= start ? '' : iso;
+  };
+  function timeRows(tiers, ev) {
+    const defaults = [['Early bird', 25, 3], ['Mid bird', 15, 7], ['Late bird', 5, 0]];
+    const rows = tiers ? [...tiers, {}, {}, {}].slice(0, 3) : defaults.map(([name, percent, days]) => (days ? { name, percent, until: stageDefault(days, ev) } : { name }));
+    $('timeTierInputs').innerHTML = rows.map((t, i) => `<div class="tier-input-row time-row"><input type="text" maxlength="30" data-time-name="${i}" value="${esc(t.name || defaults[i][0])}" aria-label="Stage ${i + 1} name">
+      <span>ends</span><input type="datetime-local" data-time-until="${i}" value="${esc(t.until || '')}" aria-label="Stage ${i + 1} ends">
+      <span>→</span><input type="number" min="1" max="90" step="1" data-time-pct="${i}" value="${t.percent ?? ''}" aria-label="Stage ${i + 1} percent off" placeholder="${defaults[i][1]}"><span>% off</span></div>`).join('');
+  }
+  const readTimeRows = () => [...$('timeTierInputs').querySelectorAll('.time-row')].map(r => ({
+    name: r.querySelector('[data-time-name]').value.trim(), until: r.querySelector('[data-time-until]').value, percent: r.querySelector('[data-time-pct]').value.trim()
+  })).filter(t => t.until || t.percent);
   async function openProduct(id, isNew) {
     productEventId = id;
     const ev = state.organizer.events.find(x => x.id === id);
@@ -780,8 +805,11 @@
     $('prodDetails').value = p?.details || '';
     productPhotos.forEach((f, i) => f.set(p?.images?.[i] || ''));
     $('prodPrice').value = p ? (p.unit_pence / 100).toFixed(2) : '';
-    $('prodEarly').value = p?.early_pence != null ? (p.early_pence / 100).toFixed(2) : '';
-    $('prodEarlyUntil').value = p?.early_until || '';
+    timeRows(p ? p.time_tiers : null, ev);
+    setRadio('community_mode', p?.community_mode || 'group');
+    setRadio('reward_as', p?.reward_as || 'price');
+    $('prodMember').value = p?.member_percent || 10;
+    syncCommunityMode();
     $('prodStock').value = p?.stock ?? '';
     $('prodMax').value = p?.max_per_person ?? '';
     tierRows('qtyTierInputs', p ? p.qty_tiers : [{ min: 3, percent: 10 }, { min: 6, percent: 20 }], 'From');
@@ -793,14 +821,19 @@
   function productExample() {
     const unit = Math.round(Number($('prodPrice').value) * 100);
     if (!unit) { $('prodExample').innerHTML = ''; return; }
-    const early = $('prodEarly').value ? Math.round(Number($('prodEarly').value) * 100) : null;
-    const q = readTiers('qtyTierInputs').map(t => ({ min: Number(t.min), percent: Number(t.percent) })).filter(t => t.min && t.percent);
-    const vt = readTiers('volTierInputs').map(t => ({ min: Number(t.min), percent: Number(t.percent) })).filter(t => t.min && t.percent);
+    const num = list => list.map(t => ({ min: Number(t.min), percent: Number(t.percent) })).filter(t => t.min && t.percent);
+    const q = num(readTiers('qtyTierInputs'));
+    const vt = radioVal('community_mode') === 'group' ? num(readTiers('volTierInputs')) : [];
+    const stage = readTimeRows().map(t => Number(t.percent)).filter(Boolean)[0] || 0;
     const qty = q.length ? Math.max(...q.map(t => t.min)) : 3;
     const qp = q.filter(t => qty >= t.min).reduce((a, t) => Math.max(a, t.percent), 0);
     const vp = vt.length ? Math.max(...vt.map(t => t.percent)) : 0;
-    const each = Math.round((early ?? unit) * (100 - qp) / 100 * (100 - vp) / 100);
-    $('prodExample').innerHTML = `<strong>Example</strong><span>Someone who orders <b>${qty}</b>${early ? ' early' : ''}${vp ? ', once the top group discount is reached,' : ''} pays <b>${money(each)}</b> each instead of ${money(unit)} — <b>${money(each * qty)}</b> in total.</span>`;
+    const each = Math.round(unit * (100 - stage) / 100 * (100 - qp) / 100 * (100 - vp) / 100);
+    const credits = radioVal('reward_as') === 'credits';
+    const pay = credits ? unit * qty : each * qty;
+    const member = radioVal('community_mode') === 'members' ? Math.round(pay * (Number($('prodMember').value) || 0) / 100) : 0;
+    const back = (credits ? (unit - each) * qty : 0) + member;
+    $('prodExample').innerHTML = `<strong>Example</strong><span>Someone who orders <b>${qty}</b>${stage ? ' in the first stage' : ''}${vp ? ', once the top group step is reached,' : ''} pays <b>${money(pay)}</b>${credits ? '' : ` (${money(each)} each instead of ${money(unit)})`}${back ? ` and gets <b>${money(back)}</b> back as Community Credits` : ''}.</span>`;
   }
   $('productForm').addEventListener('input', productExample);
   $('productForm').addEventListener('submit', async e => {
@@ -810,8 +843,8 @@
     const body = {
       name: $('prodName').value.trim(), unit_label: $('prodUnit').value.trim(), details: $('prodDetails').value.trim(),
       images: productPhotos.map(f => document.querySelectorAll('[data-photo-field^=product] [data-photo-value]')[productPhotos.indexOf(f)].value).filter(Boolean),
-      unit_price: $('prodPrice').value.trim(), early_price: $('prodEarly').value.trim(), early_until: $('prodEarlyUntil').value,
-      qty_tiers: readTiers('qtyTierInputs'), volume_tiers: readTiers('volTierInputs'), stock: $('prodStock').value.trim(), max_per_person: $('prodMax').value.trim()
+      unit_price: $('prodPrice').value.trim(), time_tiers: readTimeRows(), community_mode: radioVal('community_mode'), member_percent: $('prodMember').value.trim(),
+      reward_as: radioVal('reward_as'), qty_tiers: readTiers('qtyTierInputs'), volume_tiers: readTiers('volTierInputs'), stock: $('prodStock').value.trim(), max_per_person: $('prodMax').value.trim()
     };
     if (!body.name) { setMessage($('productMessage'), 'Add the product name.', 'error'); $('prodName').classList.add('field-error'); $('prodName').focus(); return; }
     if (!body.unit_price) { setMessage($('productMessage'), 'Add the normal price for one.', 'error'); $('prodPrice').classList.add('field-error'); $('prodPrice').focus(); return; }
@@ -823,7 +856,7 @@
       showPanel('organizerEventsPanel');
     } catch (err) {
       setMessage($('productMessage'), err.message, 'error');
-      const map = { product_name: 'prodName', product_details: 'prodDetails', unit_price: 'prodPrice', early_price: 'prodEarly', early_until: 'prodEarlyUntil', stock: 'prodStock', max_per_person: 'prodMax', unit_label: 'prodUnit', qty_tiers: 'qtyTierInputs', volume_tiers: 'volTierInputs' };
+      const map = { product_name: 'prodName', product_details: 'prodDetails', unit_price: 'prodPrice', time_tiers: 'timeTierInputs', member_percent: 'prodMember', stock: 'prodStock', max_per_person: 'prodMax', unit_label: 'prodUnit', qty_tiers: 'qtyTierInputs', volume_tiers: 'volTierInputs' };
       const el = map[err.field] && $(map[err.field]);
       if (el) { el.classList.add('field-error'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); (el.querySelector?.('input') || el).focus?.(); }
     } finally { $('productSubmit').disabled = false; }

@@ -289,6 +289,37 @@ const migrations = [
       CREATE INDEX IF NOT EXISTS idx_orders_event ON product_orders(event_id, status);
       CREATE INDEX IF NOT EXISTS idx_orders_user ON product_orders(user_id, status);
     `);
+  },
+  // 9 — three time stages (early / mid / late bird) on a timeline, the organizer's choice of community discount
+  //     ("together we save" price drops, or a members' reward for everyone), and Clubcard-style community credits
+  db => {
+    addColumn(db, 'event_products', 'time_tiers', "TEXT DEFAULT '[]'");
+    addColumn(db, 'event_products', 'community_mode', "TEXT NOT NULL DEFAULT 'group'");
+    addColumn(db, 'event_products', 'member_percent', 'INTEGER');
+    addColumn(db, 'event_products', 'reward_as', "TEXT NOT NULL DEFAULT 'price'");
+    addColumn(db, 'product_orders', 'time_percent', 'INTEGER NOT NULL DEFAULT 0');
+    addColumn(db, 'product_orders', 'time_stage', 'TEXT');
+    addColumn(db, 'product_orders', 'credits_used_pence', 'INTEGER NOT NULL DEFAULT 0');
+    addColumn(db, 'product_orders', 'credits_earned_pence', 'INTEGER NOT NULL DEFAULT 0');
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS credits(
+        id INTEGER PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+        amount_pence INTEGER NOT NULL,
+        reason TEXT NOT NULL,
+        event_id INTEGER,
+        order_id INTEGER,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_credits_user ON credits(user_id, community_id);
+    `);
+    // The old single early-bird price becomes the first time stage (as a % off).
+    for (const p of db.prepare('SELECT event_id, unit_pence, early_pence, early_until FROM event_products WHERE early_pence IS NOT NULL AND early_until IS NOT NULL').all()) {
+      const percent = Math.max(1, Math.min(90, Math.round((1 - p.early_pence / p.unit_pence) * 100)));
+      db.prepare('UPDATE event_products SET time_tiers = ? WHERE event_id = ?').run(JSON.stringify([{ name: 'Early bird', until: p.early_until, percent }]), p.event_id);
+      db.prepare("UPDATE product_orders SET time_percent = ?, time_stage = 'Early bird' WHERE event_id = ? AND early = 1").run(percent, p.event_id);
+    }
   }
 ];
 
@@ -645,19 +676,19 @@ const DEMO_SHOP = [
     desc: 'A relaxed evening of chocolate and conversation. Pre-order how many chocolate boxes you want, bring your QR code, and collect them on the night.',
     product: { name: 'Milk Chocolate Gift Box', unit_label: 'box', images: ['/images/product-chocolate.svg', '/images/product-chocolate-2.svg'],
       details: 'A box of 9 hand-finished milk chocolate truffles from a local Teesside chocolatier. 120 g. Contains milk and soya; may contain nuts. Lovely to share, or to keep for yourself.',
-      unit: 150, early: 120, earlyDays: 2, qty: [{ min: 3, percent: 10 }, { min: 6, percent: 20 }], volume: [{ min: 25, percent: 10 }, { min: 50, percent: 20 }, { min: 100, percent: 30 }],
+      unit: 150, stages: [['Early bird', 2, 20], ['Mid bird', 4, 10]], mode: 'group', reward: 'price', qty: [{ min: 3, percent: 10 }, { min: 6, percent: 20 }], volume: [{ min: 25, percent: 10 }, { min: 50, percent: 20 }, { min: 100, percent: 30 }],
       stock: 150, max: 10, orders: [3, 1, 2, 6, 1, 4, 2, 3, 1, 5, 2, 1, 3, 4] } },
   { community: 'Weekend Run Club', name: 'Albert Park Winter 5K', days: 15, time: '09:30', venue: 'Albert Park main gates, Linthorpe Road, Middlesbrough',
     desc: 'Our friendly winter 5K for every pace. Order as many finisher medals as you like: one for you, and extras for family and friends who cheer you on.',
     product: { name: 'Winter 5K Finisher Medal', unit_label: 'medal', images: ['/images/product-medal.svg'],
       details: 'A solid metal finisher medal, 6 cm across, with a teal ribbon and the Winter Run 2026 design. Collect your medals at the finish line by showing your QR code.',
-      unit: 600, early: 500, earlyDays: 7, qty: [{ min: 2, percent: 10 }, { min: 4, percent: 20 }], volume: [{ min: 50, percent: 10 }, { min: 100, percent: 15 }],
+      unit: 600, stages: [['Early bird', 5, 25], ['Mid bird', 10, 15], ['Late bird', 13, 5]], mode: 'members', member: 10, reward: 'credits', qty: [{ min: 2, percent: 10 }, { min: 4, percent: 20 }], volume: [{ min: 50, percent: 10 }, { min: 100, percent: 15 }],
       stock: 300, max: 6, orders: [1, 2, 1, 4, 3, 1, 2, 6, 1, 2, 3, 1, 2, 1, 4, 2, 1, 3, 2, 1, 5, 2, 3, 1, 4, 2] } },
   { community: 'Faith & Fellowship', name: 'Christmas Gift Bag Collection', days: 20, time: '11:00', venue: "St Mary's Community Hall, Middlesbrough",
     desc: 'Order Christmas gift bags for your family, neighbours or someone who needs a little cheer. Bring your QR code to the hall and collect your bags.',
     product: { name: 'Christmas Gift Bag', unit_label: 'bag', images: ['/images/product-giftbag.svg'],
       details: 'A festive gift bag with a hot chocolate sachet, a small candle, a Christmas card and seasonal treats. Every bag is packed by our volunteers.',
-      unit: 400, early: 350, earlyDays: 10, qty: [{ min: 3, percent: 10 }, { min: 5, percent: 15 }], volume: [{ min: 20, percent: 10 }, { min: 40, percent: 20 }],
+      unit: 400, stages: [['Early bird', 8, 15], ['Mid bird', 15, 5]], mode: 'members', member: 5, reward: 'price', qty: [{ min: 3, percent: 10 }, { min: 5, percent: 15 }], volume: [{ min: 20, percent: 10 }, { min: 40, percent: 20 }],
       stock: 80, max: 5, orders: [3, 1, 1, 2, 3, 1, 2, 1] } }
 ];
 
@@ -670,15 +701,16 @@ function ensureDemoShop(db) {
     db.transaction(() => {
       const eventId = Number(db.prepare(`INSERT INTO events(community_id, name, event_date, event_time, venue, description, image_url, price_pence, capacity, sale_mode, status, created_at)
         VALUES(?, ?, ?, ?, ?, ?, ?, 0, NULL, 'product', 'published', ?)`).run(c.id, d.name, isoDate(d.days), d.time, d.venue, d.desc, p.images[0], sqlDate(-5)).lastInsertRowid);
-      db.prepare(`INSERT INTO event_products(event_id, name, details, images, unit_label, unit_pence, early_pence, early_until, qty_tiers, volume_tiers, stock, max_per_person, created_at, updated_at)
-        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(eventId, p.name, p.details, JSON.stringify(p.images), p.unit_label, p.unit, p.early,
-        `${isoDate(p.earlyDays)}T23:59`, JSON.stringify(p.qty), JSON.stringify(p.volume), p.stock, p.max, sqlDate(-5), sqlDate(-5));
+      const stages = p.stages.map(([name, days, percent]) => ({ name, until: `${isoDate(days)}T23:59`, percent }));
+      db.prepare(`INSERT INTO event_products(event_id, name, details, images, unit_label, unit_pence, time_tiers, qty_tiers, volume_tiers, community_mode, member_percent, reward_as, stock, max_per_person, created_at, updated_at)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(eventId, p.name, p.details, JSON.stringify(p.images), p.unit_label, p.unit, JSON.stringify(stages),
+        JSON.stringify(p.qty), JSON.stringify(p.mode === 'group' ? p.volume : []), p.mode, p.member || null, p.reward, p.stock, p.max, sqlDate(-5), sqlDate(-5));
       p.orders.slice(0, participants.length).forEach((qty, i) => {
         const uid = participants[(i * 7 + eventId) % participants.length];
         if (db.prepare('SELECT 1 FROM product_orders WHERE event_id = ? AND user_id = ?').get(eventId, uid)) return;
         db.prepare('INSERT OR IGNORE INTO memberships(user_id, community_id, joined_at) VALUES(?, ?, ?)').run(uid, c.id, sqlDate(-4));
-        db.prepare(`INSERT INTO product_orders(event_id, user_id, quantity, code, early, status, created_at, updated_at)
-          VALUES(?, ?, ?, ?, 1, 'reserved', ?, ?)`).run(eventId, uid, qty, `ord-${require('crypto').randomBytes(8).toString('hex')}`, sqlDate(-4 + (i % 4)), sqlDate(-4 + (i % 4)));
+        db.prepare(`INSERT INTO product_orders(event_id, user_id, quantity, code, early, time_percent, time_stage, status, created_at, updated_at)
+          VALUES(?, ?, ?, ?, 1, ?, ?, 'reserved', ?, ?)`).run(eventId, uid, qty, `ord-${require('crypto').randomBytes(8).toString('hex')}`, stages[0].percent, stages[0].name, sqlDate(-4 + (i % 4)), sqlDate(-4 + (i % 4)));
       });
     })();
   }

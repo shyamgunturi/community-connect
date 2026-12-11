@@ -102,13 +102,26 @@
     if (u.role === 'organizer') { location.replace('index.html#organizer'); return; }
     if (u.role === 'admin') { location.replace('admin.html'); return; }
     try {
-      const [{ events }, { communities }, fy] = await Promise.all([api('/participant/events'), api('/participant/communities'), api('/events/for-you?limit=3').catch(() => ({ events: [] }))]);
+      const [{ events }, { communities }, fy, cr] = await Promise.all([api('/participant/events'), api('/participant/communities'), api('/events/for-you?limit=3').catch(() => ({ events: [] })), api('/credits/mine').catch(() => null)]);
       CC.saveTickets(events, u);
       render(u, events, communities, fy.events || []);
+      renderCredits(cr);
     } catch (e) {
       page.innerHTML = card(`<h1>Something went wrong</h1><p class="detail-description">${esc(e.message)}</p><button class="primary-btn" type="button" id="retry">Try again</button>`);
       $('retry').onclick = load;
     }
+  }
+
+  /** Community Credits: one balance per community, like a loyalty card. */
+  function renderCredits(cr) {
+    if (!cr || !cr.balances.some(b => b.balance_pence > 0)) return;
+    const box = document.createElement('section');
+    box.className = 'plain-card me-credits';
+    box.innerHTML = `<h2>💳 Your Community Credits</h2>
+      <p class="muted">Earned on product orders. Spend them on your next order in the same community — the organizer takes them off when you collect.</p>
+      <ul class="credit-list">${cr.balances.filter(b => b.balance_pence > 0).map(b => `<li><span>${esc(b.community_name)}</span><b>${CC.money(b.balance_pence)}</b></li>`).join('')}</ul>
+      ${cr.history.length ? `<details><summary>Recent activity</summary><ul class="credit-history">${cr.history.map(h => `<li><span>${esc(h.reason)}</span><b class="${h.amount_pence < 0 ? 'neg' : 'pos'}">${h.amount_pence < 0 ? '−' : '+'}${CC.money(Math.abs(h.amount_pence))}</b></li>`).join('')}</ul></details>` : ''}`;
+    $('mePage').querySelector('.me-hello')?.after(box);
   }
 
   window.Detail = window.Detail || {};
