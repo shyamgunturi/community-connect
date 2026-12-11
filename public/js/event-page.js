@@ -149,16 +149,30 @@
       `<div class="ticket-panel">
         <div class="ticket-options">${flashOption}${earlyOption}${standardOption}</div>
         ${e.has_promo_codes ? `<form class="promo-row" id="promoForm"><input id="promoInput" placeholder="Promo code" maxlength="20" autocomplete="off" aria-label="Promo code"><button class="outline-btn" type="submit">Apply</button></form><p class="promo-msg" id="promoMsg"></p>` : ''}
+        <label class="use-credits hidden" id="creditsRow"><input type="checkbox" id="useCredits" checked> <span id="creditsText"></span></label>
         <div class="ticket-total" id="ticketTotal"></div>
         <button class="primary-btn buy-btn" type="button" id="buyTicket">Buy ticket</button>
         <p class="pay-note">🔒 ${e.payment_mode === 'stripe' ? 'Secure card payment by Stripe.' : 'Test checkout — demo mode, no real money is taken.'} Your place is held for 30 minutes while you pay.</p>
       </div>`);
     let promo = '';
+    let credits = 0, last = null;
+    // Community Credits from this community can pay part (or all) of the ticket.
     const showTotal = q => {
+      last = q;
       const why = q.promo ? `Promo ${esc(q.promo.code)} (−${q.promo.percent_off}%)` : q.referral ? `🤝 Friend discount from ${esc(q.referral.by_name)} (−${q.referral.percent_off}%)` : 'Discount';
-      $('ticketTotal').innerHTML = `${q.discount_pence ? `<div><span>${ticketLabel(q.ticket_type)} ticket</span><span>${money(q.list_price_pence)}</span></div><div class="discount"><span>${why}</span><span>−${money(q.discount_pence)}</span></div>` : ''}<div class="total"><span>Total</span><strong>${money(q.amount_pence)}</strong></div>`;
-      $('buyTicket').textContent = q.amount_pence ? `Buy ${ticketLabel(q.ticket_type).toLowerCase()} ticket — ${money(q.amount_pence)}` : 'Get free ticket';
+      const use = $('useCredits')?.checked ? Math.min(credits, q.amount_pence) : 0;
+      const pay = q.amount_pence - use;
+      $('ticketTotal').innerHTML = `${q.discount_pence || use ? `<div><span>${ticketLabel(q.ticket_type)} ticket</span><span>${money(q.list_price_pence)}</span></div>` : ''}${q.discount_pence ? `<div class="discount"><span>${why}</span><span>−${money(q.discount_pence)}</span></div>` : ''}${use ? `<div class="discount credit-line"><span>💳 Community Credits</span><span>−${money(use)}</span></div>` : ''}<div class="total"><span>Total</span><strong>${money(pay)}</strong></div>`;
+      $('buyTicket').textContent = pay ? `Buy ${ticketLabel(q.ticket_type).toLowerCase()} ticket — ${money(pay)}` : use ? 'Get ticket with my credits' : 'Get free ticket';
     };
+    api(`/events/${e.id}/quote`).then(({ quote }) => {
+      credits = quote.credits_available_pence || 0;
+      if (!credits) return;
+      $('creditsRow').classList.remove('hidden');
+      $('creditsText').innerHTML = `Use my <b>${money(credits)}</b> ${esc(e.community_name)} Community Credits`;
+      $('useCredits').onchange = () => showTotal(last);
+      showTotal(last);
+    }).catch(() => {});
     const base = { ticket_type: e.ticket_type_now, list_price_pence: e.current_price_pence, discount_pence: 0, amount_pence: e.current_price_pence };
     showTotal(base);
     if (refCode) api(`/events/${e.id}/quote?ref=${encodeURIComponent(refCode)}`).then(({ quote }) => { if (!promo && quote.referral) showTotal(quote); }).catch(() => {});
@@ -184,6 +198,7 @@
     try {
       const body = promo ? { promo_code: promo } : {};
       if (refCode) body.referral_code = refCode;
+      body.use_credits = $('useCredits') ? $('useCredits').checked : false;
       const d = await api(`/events/${event.id}/checkout`, { method: 'POST', body });
       if (d.checkout_url) { location.href = d.checkout_url; return; }
       note(`🎉 ${d.message}`);

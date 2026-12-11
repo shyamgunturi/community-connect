@@ -79,6 +79,7 @@
       try { localStorage.setItem(ORDERS_KEY, JSON.stringify(mine.orders)); } catch { /* storage off */ }
       renderOrders(mine.orders);
       render(CC.savedTickets());
+      if (location.hash === '#ordersList') ($('ordersList')?.firstElementChild ? $('ordersList') : $('ticketsList'))?.scrollIntoView({ block: 'start' });
     } catch (err) {
       if (err.status === 0) { renderOrders(savedOrders()); render(CC.savedTickets(), { offline: true }); }
       else { $('ticketsStatus').textContent = err.message; toast(err.message, 'error'); }

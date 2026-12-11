@@ -810,11 +810,13 @@
     setRadio('reward_as', p?.reward_as || 'price');
     $('prodMember').value = p?.member_percent || 10;
     syncCommunityMode();
+    $('prodCost').value = p?.cost_pence != null ? (p.cost_pence / 100).toFixed(2) : '';
     $('prodStock').value = p?.stock ?? '';
     $('prodMax').value = p?.max_per_person ?? '';
     tierRows('qtyTierInputs', p ? p.qty_tiers : [{ min: 3, percent: 10 }, { min: 6, percent: 20 }], 'From');
     tierRows('volTierInputs', p ? p.volume_tiers : [{ min: 25, percent: 10 }, { min: 50, percent: 20 }], 'When total reaches');
     productExample();
+    profitPlanner();
     $('prodName').focus();
   }
   /** A one-line worked example so the organizer can see how the discounts add up. */
@@ -835,7 +837,48 @@
     const back = (credits ? (unit - each) * qty : 0) + member;
     $('prodExample').innerHTML = `<strong>Example</strong><span>Someone who orders <b>${qty}</b>${stage ? ' in the first stage' : ''}${vp ? ', once the top group step is reached,' : ''} pays <b>${money(pay)}</b>${credits ? '' : ` (${money(each)} each instead of ${money(unit)})`}${back ? ` and gets <b>${money(back)}</b> back as Community Credits` : ''}.</span>`;
   }
-  $('productForm').addEventListener('input', productExample);
+  /**
+   * Profit planner: for each milestone (and selling out), what one item costs buyers, what the organizer takes,
+   * their costs, the credits they give back and the profit left — so everyone can come out ahead.
+   */
+  function profitPlanner() {
+    const unit = Math.round(Number($('prodPrice').value) * 100);
+    const box = $('profitTable');
+    const stages = readTimeRows().filter(t => Number(t.percent));
+    const sel = $('planStage'), keep = sel.value;
+    sel.innerHTML = stages.map((t, i) => `<option value="${Number(t.percent)}">${esc(t.name || `Stage ${i + 1}`)} (${Number(t.percent)}% off)</option>`).join('') + '<option value="0">Normal price</option>';
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+    if (!unit) { box.innerHTML = '<p class="muted">Enter the normal price to see the plan.</p>'; return; }
+    const num = list => list.map(t => ({ min: Number(t.min), percent: Number(t.percent) })).filter(t => t.min && t.percent);
+    const best = (tiers, n) => tiers.filter(t => n >= t.min).reduce((a, t) => Math.max(a, t.percent), 0);
+    const q = num(readTiers('qtyTierInputs'));
+    const mode = radioVal('community_mode');
+    const vt = mode === 'group' ? num(readTiers('volTierInputs')) : [];
+    const memberPct = mode === 'members' ? Number($('prodMember').value) || 0 : 0;
+    const asCredits = radioVal('reward_as') === 'credits';
+    const cost = $('prodCost').value === '' ? null : Math.round(Number($('prodCost').value) * 100);
+    const stock = Number($('prodStock').value) || null;
+    const per = Number($('planQty').value) || 1;
+    const time = Number(sel.value) || 0;
+    const levels = [...new Set([...vt.map(t => t.min), ...(stock ? [stock] : []), ...(vt.length ? [] : [10, 25, 50])])].filter(n => !stock || n <= stock).sort((a, b) => a - b);
+    const rows = levels.map(n => {
+      const each = Math.round(unit * (100 - time) / 100 * (100 - best(q, per)) / 100 * (100 - best(vt, n)) / 100);
+      const take = asCredits ? unit * n : each * n;
+      const credits = (asCredits ? (unit - each) * n : 0) + Math.round(take * memberPct / 100);
+      const costs = cost == null ? null : cost * n;
+      const profit = costs == null ? null : take - costs - credits;
+      return { n, each, take, credits, costs, profit, save: (unit - each) * n + (asCredits ? 0 : Math.round(take * memberPct / 100)) };
+    });
+    box.innerHTML = `<div class="table-wrap"><table class="planner-table"><thead><tr><th>If this many sell</th><th>Buyers pay each</th><th>You take</th><th>Your cost</th><th>Credits you give back</th><th>Your profit</th><th>Buyers save in total</th></tr></thead><tbody>
+      ${rows.map(r => `<tr class="${r.profit != null && r.profit < 0 ? 'is-loss' : ''}"><td><b>${r.n}</b>${vt.some(t => t.min === r.n) ? ` <small>👥 ${best(vt, r.n)}% for all</small>` : r.n === stock ? ' <small>sold out</small>' : ''}</td>
+        <td>${money(asCredits ? unit : r.each)}</td><td>${money(r.take)}</td><td>${r.costs == null ? '—' : money(r.costs)}</td><td>${r.credits ? money(r.credits) : '—'}</td>
+        <td><b>${r.profit == null ? 'Add your cost' : `${r.profit < 0 ? '−' : ''}${money(Math.abs(r.profit))}`}</b></td><td>${money(r.save + (asCredits ? r.credits : 0))}</td></tr>`).join('')}
+    </tbody></table></div>
+    ${rows.some(r => r.profit != null && r.profit < 0) ? '<p class="planner-warn">⚠️ Some levels lose money. Lower a discount, raise the price, or check your cost.</p>' : cost != null ? '<p class="planner-ok">✓ Everyone comes out ahead: buyers save, and you still make a profit at every level.</p>' : ''}
+    <p class="muted small-note">Assumes a typical order of ${per} and ${time ? `${time}% off for ordering in that stage` : 'the normal price'}. Credits are counted as a cost because members spend them on your next event.</p>`;
+  }
+  $('productForm').addEventListener('input', () => { productExample(); profitPlanner(); });
+  $('productForm').addEventListener('change', profitPlanner);
   $('productForm').addEventListener('submit', async e => {
     e.preventDefault();
     if (productPhotos.some(f => f.uploading)) return setMessage($('productMessage'), 'Please wait for the photo to finish uploading.', 'error');
@@ -844,7 +887,7 @@
       name: $('prodName').value.trim(), unit_label: $('prodUnit').value.trim(), details: $('prodDetails').value.trim(),
       images: productPhotos.map(f => document.querySelectorAll('[data-photo-field^=product] [data-photo-value]')[productPhotos.indexOf(f)].value).filter(Boolean),
       unit_price: $('prodPrice').value.trim(), time_tiers: readTimeRows(), community_mode: radioVal('community_mode'), member_percent: $('prodMember').value.trim(),
-      reward_as: radioVal('reward_as'), qty_tiers: readTiers('qtyTierInputs'), volume_tiers: readTiers('volTierInputs'), stock: $('prodStock').value.trim(), max_per_person: $('prodMax').value.trim()
+      reward_as: radioVal('reward_as'), cost_price: $('prodCost').value.trim(), qty_tiers: readTiers('qtyTierInputs'), volume_tiers: readTiers('volTierInputs'), stock: $('prodStock').value.trim(), max_per_person: $('prodMax').value.trim()
     };
     if (!body.name) { setMessage($('productMessage'), 'Add the product name.', 'error'); $('prodName').classList.add('field-error'); $('prodName').focus(); return; }
     if (!body.unit_price) { setMessage($('productMessage'), 'Add the normal price for one.', 'error'); $('prodPrice').classList.add('field-error'); $('prodPrice').focus(); return; }
@@ -871,7 +914,7 @@
       const unit = d.product.unit_label || 'item';
       $('ordersTitle').textContent = `Orders — ${ev ? ev.name : d.product.name}`;
       $('ordersIntro').textContent = `${d.product.name}. Scan each person's QR code at the event to see how many to give them.`;
-      box.innerHTML = `<div class="attendance-summary"><div><b>${d.totals.items}</b><small>${esc(/(s|x|z|ch|sh)$/.test(unit) ? `${unit}es` : `${unit}s`)} ordered</small></div><div><b>${d.totals.orders}</b><small>orders</small></div><div><b>${d.totals.collected_items}</b><small>handed out</small></div><div><b>${money(d.totals.expected_pence)}</b><small>to collect at today's prices</small></div></div>
+      box.innerHTML = `<div class="attendance-summary"><div><b>${d.totals.items}</b><small>${esc(/(s|x|z|ch|sh)$/.test(unit) ? `${unit}es` : `${unit}s`)} ordered</small></div><div><b>${d.totals.orders}</b><small>orders</small></div><div><b>${d.totals.collected_items}</b><small>handed out</small></div><div><b>${money(d.totals.expected_pence)}</b><small>to collect at today's prices</small></div>${d.totals.cost_pence != null ? `<div><b>${money(d.totals.expected_pence - d.totals.cost_pence - d.totals.credits_pence)}</b><small>profit after costs &amp; credits</small></div>` : ''}</div>
         ${d.stats.next_volume ? `<p class="muted">👥 ${d.stats.next_volume.remaining} more ${esc(/(s|x|z|ch|sh)$/.test(unit) ? `${unit}es` : `${unit}s`)} and everyone gets ${d.stats.next_volume.percent}% off.</p>` : ''}
         <p><a class="primary-btn" href="checkin.html?event=${id}">📷 Scan orders at the event</a></p>
         ${d.orders.length ? `<div class="table-wrap"><table class="orders-table"><thead><tr><th>Name</th><th>How many</th><th>Each</th><th>To pay</th><th>Status</th></tr></thead><tbody>

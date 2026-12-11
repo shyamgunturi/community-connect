@@ -161,6 +161,15 @@
                 <small>The members' reward is always given as credits.</small></div>
               <div class="field-block"><label for="prodMax">Maximum per person <span class="optional">(optional)</span></label><input id="prodMax" type="number" min="1" step="1" placeholder="No limit"></div>
               <div class="field-block prod-example" id="prodExample" aria-live="polite"></div>
+              <div class="field-block full-field profit-planner" id="profitPlanner">
+                <h4>📊 Profit planner <span class="optional">— see what you and your members get before you publish</span></h4>
+                <div class="planner-inputs">
+                  <label>Your cost for one (£) <input id="prodCost" type="number" min="0" max="500" step="0.01" inputmode="decimal" placeholder="e.g. 0.50"></label>
+                  <label>A typical order <select id="planQty"><option value="1">1 item</option><option value="2" selected>2 items</option><option value="3">3 items</option><option value="5">5 items</option></select></label>
+                  <label>Most people order in <select id="planStage"></select></label>
+                </div>
+                <div id="profitTable" aria-live="polite"></div>
+              </div>
               <div class="form-actions full-field"><button class="primary-btn" type="submit" id="productSubmit">Save product</button><span class="form-message" id="productMessage" role="status"></span></div>
             </form></section>
           <section class="organizer-panel hidden" id="ordersPanel" aria-labelledby="ordersTitle"><div class="panel-heading"><button class="text-btn back-to-events" type="button" data-panel-link="organizerEventsPanel">← Back to my events</button><h3 id="ordersTitle">Orders</h3><p id="ordersIntro">Everyone who has ordered, and how many to give them.</p></div><div id="ordersContent"></div></section>

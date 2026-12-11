@@ -1,0 +1,16 @@
+# Keeps the free Render site awake. On Render's free plan an idle service "spins down" after
+# 15 minutes and loses its SQLite database, so orders placed before an event would disappear.
+# A visit every few minutes stops the spin-down. (It cannot stop the reset that happens on a
+# redeploy, so don't push new code between people ordering and the event.)
+name: Keep the live site awake
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Visit the health check
+        run: curl -fsS --max-time 100 https://community-connect-9xnf.onrender.com/api/health || echo "Site was asleep or busy; it will be woken by this visit."

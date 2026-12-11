@@ -267,6 +267,7 @@
     try {
       const d = await api(`/events/${e.id}/order`, { method: 'PUT', body: { quantity: state.qty } });
       CC.celebrate?.(had ? 1800 : 3000);
+      CC.refreshSummary?.();
       toast(d.message, 'success');
       await state.reload();
       if (d.unlocked) {
@@ -286,6 +287,7 @@
     try {
       const d = await api(`/events/${state.e.id}/order`, { method: 'DELETE' });
       toast(d.message, 'success');
+      CC.refreshSummary?.();
       state.qty = 1;
       await state.reload();
     } catch (err) { toast(err.message, 'error'); }

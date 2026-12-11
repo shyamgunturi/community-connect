@@ -176,6 +176,7 @@ function createApp({ db, config }) {
     lastCleanup = Date.now();
     const cutoff = `-${config.payments.holdMinutes} minutes`;
     const freed = db.prepare(`SELECT DISTINCT event_id FROM event_registrations WHERE payment_status = 'pending' AND registered_at < datetime('now', ?)`).all(cutoff).map(r => r.event_id);
+    returnTicketCredits("r.payment_status = 'pending' AND r.registered_at < datetime('now', ?)", [cutoff], 'Credits returned (payment not finished)');
     db.prepare(`DELETE FROM event_registrations WHERE payment_status = 'pending' AND registered_at < datetime('now', ?)`).run(cutoff);
     const lapsed = db.prepare(`SELECT DISTINCT event_id FROM event_waitlist WHERE status = 'offered' AND offered_at < datetime('now', ?)`).all(`-${WAITLIST_OFFER_HOURS} hours`).map(r => r.event_id);
     new Set([...freed, ...lapsed]).forEach(processWaitlist);
@@ -187,6 +188,19 @@ function createApp({ db, config }) {
   function notify(userId, type, title, body = '', link = '') {
     try { insertNotification.run(userId, type, String(title).slice(0, 140), String(body).slice(0, 400), link); } catch (err) { console.error('[notify]', err.message); }
   }
+  // ---------- Community Credits on tickets ----------
+  const creditBalance = (userId, communityId) => db.prepare('SELECT COALESCE(SUM(amount_pence), 0) AS b FROM credits WHERE user_id = ? AND community_id = ?').get(userId, communityId).b;
+  /** Gives back the credits spent on ticket registrations that are about to be released, cancelled or refunded. */
+  function returnTicketCredits(where, params, reason) {
+    const rows = db.prepare(`SELECT r.user_id, r.event_id, r.credits_used_pence, e.community_id, e.name FROM event_registrations r JOIN events e ON e.id = r.event_id
+      WHERE r.credits_used_pence > 0 AND ${where}`).all(...params);
+    for (const r of rows) {
+      db.prepare("INSERT INTO credits(user_id, community_id, amount_pence, reason, event_id, created_at) VALUES(?, ?, ?, ?, ?, datetime('now'))")
+        .run(r.user_id, r.community_id, r.credits_used_pence, `${reason}: ${r.name}`, r.event_id);
+      db.prepare('UPDATE event_registrations SET credits_used_pence = 0 WHERE user_id = ? AND event_id = ?').run(r.user_id, r.event_id);
+    }
+  }
+
   function notifyMembers(communityId, type, title, body, link, exceptUserId) {
     const ids = db.prepare('SELECT user_id FROM memberships WHERE community_id = ? AND user_id != ? LIMIT 1000').all(communityId, exceptUserId ?? -1);
     db.transaction(() => ids.forEach(r => notify(r.user_id, type, title, body, link)))();
@@ -811,11 +825,15 @@ function createApp({ db, config }) {
         if (earlyOthers >= e.early_limit) throw new HttpError(409, 'The last early-bird ticket has just gone. Please check the new price.', { code: 'PRICE_CHANGED' });
       }
       const paidAt = status === 'paid' ? "datetime('now')" : 'NULL';
+      returnTicketCredits('r.user_id = ? AND r.event_id = ?', [userId, e.id], 'Credits returned (booking restarted)');
       db.prepare('DELETE FROM event_registrations WHERE user_id = ? AND event_id = ?').run(userId, e.id);
-      db.prepare(`INSERT INTO event_registrations(user_id, event_id, registered_at, amount_pence, ticket_type, list_price_pence, promo_code, payment_status, payment_ref, paid_at, referred_by)
-        VALUES(?, ?, datetime('now'), ?, ?, ?, ?, ?, ?, ${paidAt}, ?)`)
-        .run(userId, e.id, price.amount_pence, price.ticket_type, price.list_price_pence, price.promo ? price.promo.code : null, status, ref || null,
-          price.referral ? price.referral.by_user_id : null);
+      // Credits are taken now (so they can't be spent twice) and given back if the booking is released or refunded.
+      const credits = Math.min(price.credits_used_pence || 0, creditBalance(userId, e.community_id));
+      db.prepare(`INSERT INTO event_registrations(user_id, event_id, registered_at, amount_pence, ticket_type, list_price_pence, promo_code, payment_status, payment_ref, paid_at, referred_by, credits_used_pence)
+        VALUES(?, ?, datetime('now'), ?, ?, ?, ?, ?, ?, ${paidAt}, ?, ?)`)
+        .run(userId, e.id, price.amount_pence + (price.credits_used_pence || 0) - credits, price.ticket_type, price.list_price_pence, price.promo ? price.promo.code : null, status, ref || null,
+          price.referral ? price.referral.by_user_id : null, credits);
+      if (credits) db.prepare("INSERT INTO credits(user_id, community_id, amount_pence, reason, event_id, created_at) VALUES(?, ?, ?, ?, ?, datetime('now'))").run(userId, e.community_id, -credits, `Spent on a ticket: ${e.name}`, e.id);
       if (status !== 'pending') afterBooked(userId, e.id);
       return { created: true };
     })();
@@ -862,7 +880,9 @@ function createApp({ db, config }) {
     const id = v.id(req.params.id, 'event ID');
     releaseExpiredHolds();
     const e = loadEvent(id, req.user?.id);
-    res.json({ quote: pricing(e, req.query.promo_code, req.user?.id, req.query.ref), event: shapeEvent(e, req.user?.id) });
+    const quote = pricing(e, req.query.promo_code, req.user?.id, req.query.ref);
+    if (req.user?.role === 'participant') quote.credits_available_pence = Math.min(creditBalance(req.user.id, e.community_id), quote.amount_pence);
+    res.json({ quote, event: shapeEvent(e, req.user?.id) });
   });
 
   function siteUrl(req) {
@@ -903,9 +923,14 @@ function createApp({ db, config }) {
       return res.json({ registered: true, already_registered: true, message: 'You already have a ticket for this event.' });
     }
     const price = pricing(e, (req.body || {}).promo_code, req.user.id, referralInput(req));
+    // Community Credits (earned on product orders in this community) can pay part or all of the ticket.
+    if ((req.body || {}).use_credits !== false && price.amount_pence > 0) {
+      const use = Math.min(creditBalance(req.user.id, e.community_id), price.amount_pence);
+      if (use > 0) { price.credits_used_pence = use; price.amount_pence -= use; }
+    }
     if (price.amount_pence === 0) {
-      holdPlace(e, req.user.id, price, 'free');
-      return res.status(201).json({ registered: true, message: `You're registered for ${e.name}.${price.promo ? ` (${price.promo.code} applied)` : ''}`, quote: price });
+      holdPlace(e, req.user.id, price, price.credits_used_pence ? 'paid' : 'free');
+      return res.status(201).json({ registered: true, message: `You're registered for ${e.name}.${price.promo ? ` (${price.promo.code} applied)` : ''}${price.credits_used_pence ? ` Paid with ${money(price.credits_used_pence)} of Community Credits.` : ''}`, quote: price });
     }
     const demoRef = `demo_${crypto.randomBytes(12).toString('hex')}`;
     holdPlace(e, req.user.id, price, 'pending', demoRef);
@@ -933,6 +958,7 @@ function createApp({ db, config }) {
       db.prepare('UPDATE event_registrations SET payment_ref = ? WHERE user_id = ? AND event_id = ? AND payment_status = ?').run(session.id, req.user.id, id, 'pending');
       res.status(201).json({ checkout_url: session.url, mode: 'stripe', quote: price });
     } catch (err) {
+      returnTicketCredits("r.user_id = ? AND r.event_id = ? AND r.payment_status = 'pending'", [req.user.id, id], 'Credits returned (payment failed)');
       db.prepare("DELETE FROM event_registrations WHERE user_id = ? AND event_id = ? AND payment_status = 'pending'").run(req.user.id, id);
       throw err;
     }
@@ -998,12 +1024,14 @@ function createApp({ db, config }) {
     const mine = myRegistration(req.user.id, id);
     if (!mine) throw new HttpError(404, 'You are not registered for this event.');
     if (mine.payment_status === 'pending') {
+      returnTicketCredits('r.user_id = ? AND r.event_id = ?', [req.user.id, id], 'Credits returned (place released)');
       db.prepare('DELETE FROM event_registrations WHERE user_id = ? AND event_id = ?').run(req.user.id, id);
       processWaitlist(id);
       return res.json({ registered: false, message: 'Your reserved place was released.' });
     }
     if (shapeEvent(e, req.user.id).has_started) throw new HttpError(400, 'This event has already started, so the registration can no longer be cancelled.');
     if (mine.payment_status === 'paid') throw new HttpError(400, "Paid tickets can't be cancelled online. Please contact the organizer about a refund.", { code: 'PAID_TICKET' });
+    returnTicketCredits('r.user_id = ? AND r.event_id = ?', [req.user.id, id], 'Credits returned (ticket cancelled)');
     db.prepare('DELETE FROM event_registrations WHERE user_id = ? AND event_id = ?').run(req.user.id, id);
     processWaitlist(id);
     res.json({ registered: false, message: 'Your registration was cancelled.' });
@@ -1353,6 +1381,7 @@ function createApp({ db, config }) {
     const paid = regs.filter(r => r.payment_status === 'paid');
     db.transaction(() => {
       db.prepare("UPDATE events SET status = 'cancelled', cancelled_at = datetime('now'), cancel_reason = ?, featured = 0, flash_percent = NULL, flash_until = NULL WHERE id = ?").run(reason || null, id);
+      returnTicketCredits('r.event_id = ?', [id], 'Credits returned (event cancelled)');
       db.prepare("DELETE FROM event_registrations WHERE event_id = ? AND payment_status = 'pending'").run(id);
       db.prepare(`UPDATE event_registrations SET payment_status = 'refunded', refunded_at = datetime('now'), platform_fee_pence = 0, organizer_net_pence = 0
         WHERE event_id = ? AND payment_status = 'paid'`).run(id);

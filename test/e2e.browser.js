@@ -278,7 +278,11 @@ function makePng(file, w, h) {
     assert.deepEqual(order, ['member-hero', 'story-card', 'next-steps', 'member-events'], 'story comes before the steps and events');
     assert.match(await page.textContent('.next-steps'), /Join the community[\s\S]*Book a place at an event[\s\S]*Show your ticket at the door/);
     assert.match(await page.textContent('.member-events'), /Intro to JavaScript[\s\S]*Get a ticket · £5/);
-    assert.equal(await page.$$eval('header .top-nav a', a => a.map(x => x.textContent).join('|')), 'Home|Explore|Events|My communities|My tickets', 'participant menu');
+    assert.equal(await page.$$eval('header .top-nav a', a => a.map(x => x.textContent).join('|')), 'Home|Explore|Events', 'participant menu');
+    // Their own things live in the "Your space" bar, with counts and the credits balance.
+    await page.waitForSelector('#myBar .mb-credits');
+    assert.match(await page.textContent('#myBar'), /My page[\s\S]*My communities[\s\S]*My tickets[\s\S]*My orders[\s\S]*Credits/);
+    assert.ok(await page.$('#creditChip'), 'credits badge in the header');
     await shot('05b-welcome-community');
   });
   await step('buy a ticket from the community page → "You\'re going" page', async () => {

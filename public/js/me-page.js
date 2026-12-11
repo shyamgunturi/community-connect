@@ -106,22 +106,29 @@
       CC.saveTickets(events, u);
       render(u, events, communities, fy.events || []);
       renderCredits(cr);
+      // The "Your space" bar links here with #communities / #tickets / #credits: jump there once the page is drawn.
+      if (location.hash) document.querySelector(location.hash)?.scrollIntoView({ block: 'start' });
     } catch (e) {
       page.innerHTML = card(`<h1>Something went wrong</h1><p class="detail-description">${esc(e.message)}</p><button class="primary-btn" type="button" id="retry">Try again</button>`);
       $('retry').onclick = load;
     }
   }
 
-  /** Community Credits: one balance per community, like a loyalty card. */
+  /** Community Credits: one balance per community, like a loyalty card. Always shown, so people know where to look. */
   function renderCredits(cr) {
-    if (!cr || !cr.balances.some(b => b.balance_pence > 0)) return;
+    if (!cr) return;
     const box = document.createElement('section');
     box.className = 'plain-card me-credits';
-    box.innerHTML = `<h2>💳 Your Community Credits</h2>
-      <p class="muted">Earned on product orders. Spend them on your next order in the same community — the organizer takes them off when you collect.</p>
-      <ul class="credit-list">${cr.balances.filter(b => b.balance_pence > 0).map(b => `<li><span>${esc(b.community_name)}</span><b>${CC.money(b.balance_pence)}</b></li>`).join('')}</ul>
+    box.id = 'credits';
+    const has = cr.balances.filter(b => b.balance_pence > 0);
+    box.innerHTML = `<div class="credits-top"><div><p class="eyebrow">COMMUNITY CREDITS</p><h2>💳 ${CC.money(cr.total_pence)} <small>to spend</small></h2></div>
+        ${cr.pending_pence ? `<div class="credits-coming"><b>+${CC.money(cr.pending_pence)}</b><small>coming when you collect your orders</small></div>` : ''}</div>
+      <p class="muted">Like a loyalty card: you earn credits on product orders, and spend them on your next order or ticket in the same community.</p>
+      ${has.length ? `<ul class="credit-list">${has.map(b => `<li><span>${esc(b.community_name)}</span><b>${CC.money(b.balance_pence)}</b></li>`).join('')}</ul>` : '<p class="credits-empty">No credits to spend yet.</p>'}
+      ${cr.pending.length ? `<h3 class="credits-sub">Coming soon</h3><ul class="credit-list is-pending">${cr.pending.map(x => `<li><span>${x.quantity} × ${esc(x.product_name)} <small>· ${esc(x.community_name)} — added when collected</small></span><b>+${CC.money(x.credits_pence)}</b></li>`).join('')}</ul>` : ''}
       ${cr.history.length ? `<details><summary>Recent activity</summary><ul class="credit-history">${cr.history.map(h => `<li><span>${esc(h.reason)}</span><b class="${h.amount_pence < 0 ? 'neg' : 'pos'}">${h.amount_pence < 0 ? '−' : '+'}${CC.money(Math.abs(h.amount_pence))}</b></li>`).join('')}</ul></details>` : ''}`;
     $('mePage').querySelector('.me-hello')?.after(box);
+    if (location.hash === '#credits') box.scrollIntoView({ block: 'start' });
   }
 
   window.Detail = window.Detail || {};

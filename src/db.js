@@ -320,6 +320,11 @@ const migrations = [
       db.prepare('UPDATE event_products SET time_tiers = ? WHERE event_id = ?').run(JSON.stringify([{ name: 'Early bird', until: p.early_until, percent }]), p.event_id);
       db.prepare("UPDATE product_orders SET time_percent = ?, time_stage = 'Early bird' WHERE event_id = ? AND early = 1").run(percent, p.event_id);
     }
+  },
+  // 10 — Community Credits can also pay (part of) a ticket in the same community
+  db => {
+    addColumn(db, 'event_registrations', 'credits_used_pence', 'INTEGER NOT NULL DEFAULT 0');
+    addColumn(db, 'event_products', 'cost_pence', 'INTEGER'); // what one item costs the organizer (for the profit planner)
   }
 ];
 
@@ -689,7 +694,40 @@ const DEMO_SHOP = [
     product: { name: 'Christmas Gift Bag', unit_label: 'bag', images: ['/images/product-giftbag.svg'],
       details: 'A festive gift bag with a hot chocolate sachet, a small candle, a Christmas card and seasonal treats. Every bag is packed by our volunteers.',
       unit: 400, stages: [['Early bird', 8, 15], ['Mid bird', 15, 5]], mode: 'members', member: 5, reward: 'price', qty: [{ min: 3, percent: 10 }, { min: 5, percent: 15 }], volume: [{ min: 20, percent: 10 }, { min: 40, percent: 20 }],
-      stock: 80, max: 5, orders: [3, 1, 1, 2, 3, 1, 2, 1] } }
+      stock: 80, max: 5, orders: [3, 1, 1, 2, 3, 1, 2, 1] } },
+  // A clean event for a live class demo: 50 chocolates, no orders yet, milestones everyone can watch fill up.
+  { community: 'Teesside Tech Collective', name: 'Class Chocolate Event (50 chocolates)', days: 7, time: '11:00', venue: 'Teesside University, Middlesbrough',
+    desc: 'Our live classroom demo: 50 chocolates, one QR code each. Choose how many you want, watch the group total fill up, and collect your chocolates in class.',
+    product: { name: 'Chocolate bar', unit_label: 'chocolate', images: ['/images/product-chocolate.svg', '/images/product-chocolate-2.svg'],
+      details: 'A milk chocolate bar. Only 50 available, up to 5 per person. Every time the class reaches a milestone, everyone gets a bigger discount — including people who ordered first.',
+      unit: 100, cost: 50, stages: [['Early bird', 2, 20], ['Mid bird', 4, 10], ['Late bird', 6, 5]], mode: 'group', reward: 'credits',
+      qty: [{ min: 3, percent: 10 }, { min: 5, percent: 15 }], volume: [{ min: 10, percent: 10 }, { min: 25, percent: 20 }, { min: 40, percent: 30 }],
+      stock: 50, max: 5, orders: [] } },
+  { community: 'Creative Makers Circle', name: 'Craft Kit Night', days: 9, time: '18:30', venue: 'Stockton Central Library',
+    desc: 'Order your craft kits in advance and make something together on the night.',
+    product: { name: 'Winter Craft Kit', unit_label: 'kit', images: [], details: 'Everything to make a felt winter decoration: felt, thread, needle, buttons and a pattern card.',
+      unit: 500, stages: [['Early bird', 3, 20], ['Mid bird', 6, 10]], mode: 'members', member: 10, reward: 'price', qty: [{ min: 2, percent: 10 }], volume: [],
+      stock: 40, max: 4, orders: [1, 2, 1] } },
+  { community: 'Community Hands', name: 'Tree Planting Day', days: 12, time: '10:00', venue: 'Yarm riverside',
+    desc: 'Order tree saplings for the riverside. Every sapling ordered gets planted by our volunteers on the day.',
+    product: { name: 'Native tree sapling', unit_label: 'sapling', images: [], details: 'A young native tree (oak, rowan or birch) with a biodegradable guard. Planted on the day.',
+      unit: 300, stages: [['Early bird', 4, 15], ['Mid bird', 8, 5]], mode: 'group', reward: 'price', qty: [{ min: 3, percent: 10 }], volume: [{ min: 20, percent: 10 }, { min: 40, percent: 20 }],
+      stock: 100, max: 10, orders: [2, 3, 1, 4, 2] } },
+  { community: 'Tyneside Book & Coffee Club', name: 'Book Swap & Coffee Morning', days: 10, time: '10:30', venue: 'Grey Street café, Newcastle',
+    desc: 'Pre-order coffee vouchers for the morning and pick them up with your QR code.',
+    product: { name: 'Coffee voucher', unit_label: 'voucher', images: [], details: 'One hot drink of your choice at the café on the morning.',
+      unit: 300, stages: [['Early bird', 4, 20]], mode: 'members', member: 10, reward: 'credits', qty: [{ min: 3, percent: 10 }], volume: [],
+      stock: 60, max: 6, orders: [2, 1] } },
+  { community: 'Leeds Board Gamers', name: 'Dice Night', days: 8, time: '19:00', venue: 'Leeds city centre hall',
+    desc: 'Order a club dice set and collect it at games night.',
+    product: { name: 'Club dice set', unit_label: 'set', images: [], details: 'Seven polyhedral dice in the club colours with a cloth bag.',
+      unit: 800, stages: [['Early bird', 3, 15], ['Mid bird', 6, 5]], mode: 'group', reward: 'price', qty: [{ min: 2, percent: 10 }], volume: [{ min: 15, percent: 10 }],
+      stock: 50, max: 4, orders: [1, 1, 2] } },
+  { community: 'Durham Photo Walks', name: 'Photo Print Collection', days: 14, time: '14:00', venue: 'Durham Market Place',
+    desc: 'Order prints of the best photos from our walks and collect them at the market.',
+    product: { name: 'A4 photo print', unit_label: 'print', images: [], details: 'A4 print on matte photo paper of a photo of your choice from the club gallery.',
+      unit: 400, stages: [['Early bird', 5, 20], ['Mid bird', 10, 10]], mode: 'members', member: 5, reward: 'price', qty: [{ min: 3, percent: 10 }], volume: [],
+      stock: 80, max: 8, orders: [3, 1] } }
 ];
 
 function ensureDemoShop(db) {
@@ -700,11 +738,11 @@ function ensureDemoShop(db) {
     const p = d.product;
     db.transaction(() => {
       const eventId = Number(db.prepare(`INSERT INTO events(community_id, name, event_date, event_time, venue, description, image_url, price_pence, capacity, sale_mode, status, created_at)
-        VALUES(?, ?, ?, ?, ?, ?, ?, 0, NULL, 'product', 'published', ?)`).run(c.id, d.name, isoDate(d.days), d.time, d.venue, d.desc, p.images[0], sqlDate(-5)).lastInsertRowid);
+        VALUES(?, ?, ?, ?, ?, ?, ?, 0, NULL, 'product', 'published', ?)`).run(c.id, d.name, isoDate(d.days), d.time, d.venue, d.desc, p.images[0] || '', sqlDate(-5)).lastInsertRowid);
       const stages = p.stages.map(([name, days, percent]) => ({ name, until: `${isoDate(days)}T23:59`, percent }));
-      db.prepare(`INSERT INTO event_products(event_id, name, details, images, unit_label, unit_pence, time_tiers, qty_tiers, volume_tiers, community_mode, member_percent, reward_as, stock, max_per_person, created_at, updated_at)
-        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(eventId, p.name, p.details, JSON.stringify(p.images), p.unit_label, p.unit, JSON.stringify(stages),
-        JSON.stringify(p.qty), JSON.stringify(p.mode === 'group' ? p.volume : []), p.mode, p.member || null, p.reward, p.stock, p.max, sqlDate(-5), sqlDate(-5));
+      db.prepare(`INSERT INTO event_products(event_id, name, details, images, unit_label, unit_pence, time_tiers, qty_tiers, volume_tiers, community_mode, member_percent, reward_as, stock, max_per_person, cost_pence, created_at, updated_at)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(eventId, p.name, p.details, JSON.stringify(p.images), p.unit_label, p.unit, JSON.stringify(stages),
+        JSON.stringify(p.qty), JSON.stringify(p.mode === 'group' ? p.volume : []), p.mode, p.member || null, p.reward, p.stock, p.max, p.cost ?? Math.round(p.unit * 0.5), sqlDate(-5), sqlDate(-5));
       p.orders.slice(0, participants.length).forEach((qty, i) => {
         const uid = participants[(i * 7 + eventId) % participants.length];
         if (db.prepare('SELECT 1 FROM product_orders WHERE event_id = ? AND user_id = ?').get(eventId, uid)) return;

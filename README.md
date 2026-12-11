@@ -74,6 +74,19 @@ Suggested demo:
 3. **Participant** — *Events* → open your event → *Log in / Register to take part* → create a participant account → **Join** (step 1) → **Register** (step 2). *My dashboard* shows the community and the event.
 4. **Persistence** — stop the server (Ctrl+C), `npm start` again, log in: everything is still there.
 
+## What's new in v12: same discount for everyone, credits everywhere, easier to find your things
+
+- **The same group discount for everyone.** When the community reaches a "Together we save" milestone, everyone gets the extra discount, whether they ordered or collected first or last. People who had already collected get the difference back automatically as Community Credits ("Group discount top-up").
+- **Credits you can't miss.**
+  - A 💳 credits badge sits next to the bell on every page.
+  - **My page** has a Community Credits card: balance per community, credits still to come from orders that haven't been collected, and recent activity.
+- **Credits work on every event in the community.** Credits now pay for (part of) a **ticket** too: tick "Use my £x credits" when booking. They come back automatically if the booking is released, cancelled or the event is cancelled.
+- **"Your space" bar.** Participants get one clear bar under the header on every page: 👤 My page · 🏘️ My communities · 🎟️ My tickets · 🛍️ My orders · 💳 Credits, each with a count. The top menu is now just Home · Explore · Events.
+- **Profit planner for organizers.** On *Product & discounts*, enter what one item costs you. A table shows, for each milestone and for selling out, what buyers pay, what you take, your costs, the credits you give back and your profit, with a warning if any level loses money. The Orders panel shows the actual profit so far.
+- **Every community has a product event.** One per community, each using a different mix of the discount options.
+- **Class Chocolate Event (50 chocolates)** in Teesside Tech Collective. It's clean, with no orders yet: up to 5 per person, early/mid/late bird stages, milestones at 10 / 25 / 40 for everyone, discounts as credits.
+- **Keeping the live site awake.** `.github/workflows/keep-awake.yml` visits the Render site every 5 minutes, so it doesn't spin down and lose orders. Don't push new code between people ordering and the event, because a redeploy still resets the database on the free plan.
+
 ## What's new in v11: timeline discounts, members' reward and Community Credits
 
 Based on the professor's feedback on v10. **The organizer chooses** which ideas to use for each product event.
