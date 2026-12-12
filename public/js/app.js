@@ -171,7 +171,7 @@
         <p class="event-community">${icon(e.community_category)} ${esc(e.community_name)}</p>
         ${e.reasons ? `<p class="why-chips">${e.reasons.map(r => `<em>${esc(r)}</em>`).join('')}</p>` : ''}
         <h4><a href="event.html?id=${e.id}">${esc(e.name)}</a></h4>
-        <p class="event-when">📅 ${esc(formatDate(e.event_date))} · ◷ ${esc(e.event_time)}</p>
+        <p class="event-when">📅 ${esc(formatDate(e.event_date))} · ◷ ${esc(e.time_range || e.event_time)}</p>
         <p class="event-where">⌖ ${esc(e.venue)}${e.community_town && !String(e.venue).toLowerCase().includes(e.community_town.toLowerCase()) ? ', ' + esc(e.community_town) : ''}</p>
         <p class="event-chips">${e.product ? `<span class="chip chip-early">${e.product.is_ticket ? '🎟️' : '🛍️'} ${esc(e.product.name)} · ${e.product.now_pence ? `${money(e.product.now_pence)}${e.product.is_ticket ? '' : ' each'}` : 'Free'}</span>${e.product.stage ? `<span class="chip chip-timer">⏰ ${esc(e.product.stage.name)} ${e.product.stage.percent}% off</span>` : ''}${e.product.community_mode === 'members' ? `<span class="chip">🤝 Members get ${e.product.member_percent}% back</span>` : e.product.next_volume ? `<span class="chip">👥 ${e.product.next_volume.remaining} more → ${e.product.next_volume.percent}% off</span>` : ''}${e.product.left != null && e.product.left <= 5 ? `<span class="chip chip-low">${e.product.left} left</span>` : ''}` : e.flash_active ? `<span class="chip chip-flash">⚡ ${money(e.current_price_pence)} <s>${money(e.price_pence)}</s></span><span class="chip chip-timer">⏳ <span data-countdown="${esc(e.flash_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></span>` : e.early_active ? `<span class="chip chip-early">Early bird ${money(e.early_price_pence)} <s>${money(e.price_pence)}</s></span><span class="chip chip-timer">⏳ <span data-countdown="${esc(e.early_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></span>` : `<span class="chip">${priceLabel(e.price_pence)}</span>`}${e.is_full ? '<span class="chip chip-full">Full</span>' : e.spots_left != null && e.spots_left <= 5 ? `<span class="chip chip-low">${e.spots_left} ${e.spots_left === 1 ? 'place' : 'places'} left</span>` : e.capacity ? `<span class="chip">${e.spots_left} places left</span>` : ''}</p>
         <p class="event-desc">${esc(e.description || 'More details will be shared by the organizer.')}</p>
@@ -238,7 +238,7 @@
       $('wsNext').innerHTML = next ? `<article class="ws-next-card">
           ${photo(next.image_url || next.community_image_url, next.name, 'ws-next-photo')}
           <div><p class="eyebrow">YOUR NEXT EVENT</p><h2>${esc(next.name)}</h2>
-            <p class="ws-when">📅 ${esc(formatDate(next.event_date))} · ${esc(next.event_time)}</p><p class="ws-where">📍 ${esc(next.venue)}</p>
+            <p class="ws-when">📅 ${esc(formatDate(next.event_date))} · ${esc(next.time_range || next.event_time)}</p><p class="ws-where">📍 ${esc(next.venue)}</p>
             <div class="detail-actions"><button class="primary-btn" type="button" id="wsTicket">🎟 Show my ticket</button><a class="outline-btn" href="event.html?id=${next.id}">Event details</a></div></div></article>`
         : `<article class="ws-next-card ws-empty"><div><p class="eyebrow">${communities.length ? 'NEXT STEP' : 'START HERE'}</p><h2>${communities.length ? 'Book your first event' : 'Find your first community'}</h2>
             <p>${communities.length ? 'Open one of your communities and pick an event. Free events take one tap.' : 'Search by town or postcode, join a group you like, then book one of its events.'}</p>
@@ -472,7 +472,7 @@
       CC.saveTickets(events, CC.user); // keeps QR tickets on this device for offline use (tickets.html)
       $('registeredEvents').innerHTML = events.length ? events.map(e => `<div class="event-item${e.is_past ? ' is-past' : ''}">
           ${photo(e.image_url || e.community_image_url, e.name, 'event-thumb')}
-          <div class="event-copy"><strong>${esc(e.name)}</strong><small>${esc(e.community_name)} · ${esc(formatDate(e.event_date))} · ${esc(e.event_time)} · ${esc(e.venue)}</small>${!e.is_past ? `${e.is_cancelled ? `<small class="past-label">✕ Cancelled by the organizer${e.my_ticket && e.my_ticket.payment_status === 'refunded' ? ` · ${money(e.my_ticket.amount_pence)} refunded` : ''}</small>` : ''}<small class="ok-label${e.is_cancelled ? ' hidden' : ''}">✓ ${e.my_ticket && e.my_ticket.payment_status === 'paid' ? `${CC.ticketLabel(e.my_ticket.ticket_type)} ticket · ${money(e.my_ticket.amount_pence)} paid` : 'Registered'}</small>` : e.attended ? `<small class="ok-label">✓ Attended${e.my_rating ? ' · you rated it ' + '★'.repeat(e.my_rating) : ''}</small>` : '<small class="past-label">This event has finished</small>'}</div>
+          <div class="event-copy"><strong>${esc(e.name)}</strong><small>${esc(e.community_name)} · ${esc(formatDate(e.event_date))} · ${esc(e.time_range || e.event_time)} · ${esc(e.venue)}</small>${!e.is_past ? `${e.is_cancelled ? `<small class="past-label">✕ Cancelled by the organizer${e.my_ticket && e.my_ticket.payment_status === 'refunded' ? ` · ${money(e.my_ticket.amount_pence)} refunded` : ''}</small>` : ''}<small class="ok-label${e.is_cancelled ? ' hidden' : ''}">✓ ${e.my_ticket && e.my_ticket.payment_status === 'paid' ? `${CC.ticketLabel(e.my_ticket.ticket_type)} ticket · ${money(e.my_ticket.amount_pence)} paid` : 'Registered'}</small>` : e.attended ? `<small class="ok-label">✓ Attended${e.my_rating ? ' · you rated it ' + '★'.repeat(e.my_rating) : ''}</small>` : '<small class="past-label">This event has finished</small>'}</div>
           <div class="item-actions">${!e.is_past && e.my_ticket && e.my_ticket.ticket_code ? `<button class="event-register ticket-btn" type="button" data-ticket="${e.id}">🎟 ${e.my_ticket.checked_in ? 'Ticket ✓' : 'QR ticket'}</button>` : ''}${e.is_past && e.attended && !e.my_rating ? `<a class="event-register rate-link" href="event.html?id=${e.id}#feedback">Rate it</a>` : ''}<a class="event-register" href="event.html?id=${e.id}">View</a>${e.has_started || e.is_cancelled || (e.my_ticket && e.my_ticket.payment_status === 'paid') ? '' : `<button class="text-btn danger-link" type="button" data-cancel="${e.id}">Cancel</button>`}</div></div>`).join('')
         : '<p class="muted">You haven\'t registered for any events yet. Browse the upcoming events above.</p>';
       loadRecommendations();
@@ -527,10 +527,10 @@
     $('organizerStats').classList.toggle('hidden', preview);
     $('organizerIntro').textContent = preview
       ? 'Everything you need to run a local community: events, tickets, products and payments.'
-      : `Welcome, ${CC.user.name.split(' ')[0]}. Publish communities and events — they appear in public discovery straight away.`;
+      : `Welcome, ${CC.user.name.split(' ')[0]}. Create events as drafts, then switch them to Published when they're ready.`;
     document.querySelectorAll('#organizerView form input, #organizerView form textarea, #organizerView form select, #organizerView .file-btn input').forEach(el => { el.disabled = preview; });
     $('communitySubmit').textContent = preview ? 'Create an organizer account to publish' : (state.editingCommunityId ? 'Save changes' : 'Publish community');
-    $('eventSubmit').textContent = preview ? 'Create an organizer account to publish' : (state.editingEventId ? 'Save event changes' : 'Publish event');
+    $('eventSubmit').textContent = preview ? 'Create an organizer account to publish' : 'Save';
   }
 
   /** "Getting started" for a new organizer: three plain steps, ticked off as they are done. */
@@ -538,7 +538,7 @@
     const box = $('orgStart');
     const steps = [
       { done: communities.length > 0, title: 'Create your community', text: 'Give it a name, a photo and a short story so people know what it is about.', panel: 'createCommunityPanel', btn: 'Create community' },
-      { done: events.length > 0, title: 'Publish your first event', text: 'Pick a date, time and place. Make it free or set a ticket price.', panel: 'createEventPanel', btn: 'Publish an event' },
+      { done: events.some(e => !e.is_draft), title: 'Create and publish your first event', text: 'Save it as a draft with a date, start and end time and place, say what people get, then switch it to Published.', panel: 'createEventPanel', btn: 'Create an event' },
       { done: events.some(e => (e.registration_count || 0) > 0), title: 'Share it and welcome people', text: 'Send the event link to friends. On the day, scan each ticket\'s QR code at the door.', href: 'checkin.html', btn: 'Open ticket scanner' }
     ];
     const left = steps.filter(x => !x.done).length;
@@ -582,7 +582,7 @@
   function renderOrganizer() {
     const { communities, events } = state.organizer;
     const members = communities.reduce((n, c) => n + c.member_count, 0);
-    const upcoming = events.filter(e => !e.is_past);
+    const upcoming = events.filter(e => !e.is_past && !e.is_draft && !e.is_cancelled);
     const regs = events.reduce((n, e) => n + e.registration_count, 0);
     const revenue = events.reduce((n, e) => n + (e.revenue_pence || 0), 0);
     $('organizerStats').innerHTML = `<div><b>${communities.length}</b><small>${communities.length === 1 ? 'Community' : 'Communities'}</small></div><div><b>${members}</b><small>Members</small></div><div><b>${upcoming.length}</b><small>Upcoming events</small></div><div><b>${regs}</b><small>Event registrations</small></div><div><b>${money(revenue)}</b><small>Ticket revenue</small></div>`;
@@ -590,20 +590,26 @@
         <div class="item-main">${photo(c.image_url, c.name, 'thumb-photo')}<div><strong>${esc(c.name)}</strong><small>${esc(c.category)} · ${esc(c.town)} · ${plural(c.member_count, 'member')} · ${plural(c.event_count || 0, 'event')}</small><small class="ok-label">● Published</small></div></div>
         <div class="item-actions"><a class="event-register" href="community.html?id=${c.id}">View</a><button class="event-register" type="button" data-edit="${c.id}">Edit</button><button class="event-register" type="button" data-new-event="${c.id}">Add event</button><button class="text-btn danger-link" type="button" data-delete-community="${c.id}">Delete</button></div></div>`).join('')
       : '<p class="muted">You haven\'t created a community yet. Use “Create community” to publish your first one.</p>';
-    const sorted = [...events.filter(e => !e.has_started), ...events.filter(e => e.has_started).reverse()];
+    const sorted = [...events.filter(e => e.is_draft), ...events.filter(e => !e.is_draft && !e.has_started), ...events.filter(e => e.has_started).reverse()];
     $('organizerEventList').innerHTML = sorted.length ? sorted.map(e => {
       const booked = e.capacity ? `${e.registration_count}/${e.capacity} booked` : plural(e.registration_count, 'registration');
+      const live = e.is_draft ? '📝 Draft · only you can see it' : '● Published';
+      const missing = !e.is_draft ? '' : e.publish_missing && e.publish_missing.length ? `<small class="warn-label">To publish, add: ${esc(e.publish_missing.join(', '))}</small>` : '<small class="ok-label">✓ Ready to publish: switch it on below</small>';
+      // Publish is a switch on the event summary — separate from saving the details.
+      const toggle = !e.is_cancelled && !e.has_started ? `<label class="publish-switch${e.is_draft && !e.can_publish ? ' is-blocked' : ''}" title="${e.is_draft ? (e.can_publish ? 'Publish so participants can see it' : 'Fill in the missing details first') : 'Unpublish to hide it from participants'}"><input type="checkbox" role="switch" data-publish="${e.id}" ${e.is_draft ? '' : 'checked'} ${e.is_draft && !e.can_publish ? 'disabled' : ''} aria-label="Published: ${esc(e.name)}"><span class="switch-track" aria-hidden="true"></span><span>${e.is_draft ? 'Not published' : 'Published'}</span></label>` : '';
       const status = e.is_cancelled ? `<small class="past-label">✕ Cancelled${e.cancel_reason ? ` — ${esc(e.cancel_reason)}` : ''} · everyone refunded and notified</small>` : e.has_started
         ? `<small class="past-label">Finished · ${e.attended_count}/${e.registration_count} attended · ${money(e.revenue_pence)}${e.avg_rating ? ` · ★ ${e.avg_rating}` : ''}</small>`
-        : e.sale_mode === 'product' && !e.product ? `<small class="warn-label">● Published · ⚠️ No product yet — people can't order until you add it</small>`
-        : e.product ? `<small class="ok-label">● Published · 🛍️ ${esc(e.product.name)} · ${e.product.sold} ordered by ${e.product.buyers} ${e.product.buyers === 1 ? 'person' : 'people'}</small>`
-        : `<small class="ok-label">● Published · ${booked} · ${e.early_active ? `early bird ${money(e.early_price_pence)} → ${priceLabel(e.price_pence)} (${e.early_sold} sold)` : priceLabel(e.price_pence)} · ${money(e.revenue_pence)} taken${e.is_full ? ' · FULL' : ''}</small>`;
-      return `<div class="manage-item${e.has_started ? ' is-past' : ''}">
-        <div class="item-main">${photo(e.image_url || e.community_image_url, e.name, 'thumb-photo')}<div><strong>${esc(e.name)}</strong><small>${esc(e.community_name)} · ${esc(formatDate(e.event_date))} · ${esc(e.event_time)} · ${esc(e.venue)}</small>${status}${CC.badges(e, 4)}${e.waitlist_count ? `<small class="muted">⏳ ${plural(e.waitlist_count, 'person', 'people')} on the waitlist</small>` : ''}</div></div>
-        <div class="item-actions"><a class="event-register" href="event.html?id=${e.id}">View</a>${e.sale_mode !== 'product' && (e.has_started || e.checkin_open) ? `<button class="event-register" type="button" data-attendance="${e.id}">Attendance${e.has_started ? '' : ` (${e.checked_in_count || 0} in)`}</button>` : ''}${e.sale_mode === 'product' ? `<button class="event-register${e.product ? '' : ' is-on needs-product'}" type="button" data-product="${e.id}">${e.product ? `${e.product.is_ticket ? '🎟️' : '🛍️'} ${esc(e.product.name)} &amp; price` : '⚠️ Say what people get'}</button><button class="event-register" type="button" data-orders="${e.id}">📋 Orders &amp; money${e.product ? ` (${e.product.sold})` : ''}</button>${!e.has_started ? `<button class="event-register" type="button" data-edit-event="${e.id}">Edit details</button><a class="event-register" href="checkin.html?event=${e.id}">📷 Scan orders</a>` : ''}` : ''}${e.sale_mode !== 'product' && !e.has_started ? `<button class="event-register" type="button" data-edit-event="${e.id}">Edit</button><a class="event-register" href="checkin.html?event=${e.id}">📷 Scan tickets</a><button class="event-register${e.featured ? ' is-on' : ''}" type="button" data-feature="${e.id}" data-on="${e.featured ? 1 : 0}" title="Show on the homepage">${e.featured ? '★ Featured' : '☆ Feature'}</button>${e.price_pence ? `<button class="event-register${e.flash_active ? ' is-on' : ''}" type="button" data-flash="${e.id}">${e.flash_active ? `⚡ ${e.flash_percent}% sale live` : '⚡ Flash sale'}</button>` : ''}` : ''}${e.price_pence && !e.has_started ? `<button class="event-register" type="button" data-promo="${e.id}">% Promo codes${e.promo_count ? ` (${e.promo_count})` : ''}</button>` : ''}${e.sale_mode !== 'product' ? `<button class="event-register repeat-btn" type="button" data-repeat="${e.id}" title="Create the same event again, one week later">↻ Run again</button>` : ''}${!e.has_started && !e.is_cancelled ? `<button class="text-btn danger-link" type="button" data-cancel-event="${e.id}" data-name="${esc(e.name)}" data-count="${e.registration_count}">Cancel event</button>` : ''}<button class="text-btn danger-link" type="button" data-delete-event="${e.id}">Delete</button></div>
+        : e.is_draft ? `<small class="draft-label">${live}</small>${missing}`
+        : e.sale_mode === 'product' && !e.product ? `<small class="warn-label">${live} · ⚠️ Nothing to order yet — say what people get</small>`
+        : e.product ? `<small class="ok-label">${live} · ${e.product.is_ticket ? '🎟️' : '🛍️'} ${esc(e.product.name)} · ${e.product.sold} ordered by ${e.product.buyers} ${e.product.buyers === 1 ? 'person' : 'people'}</small>`
+        : `<small class="ok-label">${live} · ${booked} · ${e.early_active ? `early bird ${money(e.early_price_pence)} → ${priceLabel(e.price_pence)} (${e.early_sold} sold)` : priceLabel(e.price_pence)} · ${money(e.revenue_pence)} taken${e.is_full ? ' · FULL' : ''}</small>`;
+      const when = [e.community_name, e.event_date ? formatDate(e.event_date) : 'No date yet', e.time_range || 'no times yet', e.venue || 'no venue yet'].map(esc).join(' · ');
+      return `<div class="manage-item${e.has_started ? ' is-past' : ''}${e.is_draft ? ' is-draft' : ''}" data-event-item="${e.id}">
+        <div class="item-main">${photo(e.image_url || e.community_image_url, e.name, 'thumb-photo')}<div><strong>${esc(e.name)}</strong><small>${when}</small>${status}${toggle}${CC.badges(e, 4)}${e.waitlist_count ? `<small class="muted">⏳ ${plural(e.waitlist_count, 'person', 'people')} on the waitlist</small>` : ''}</div></div>
+        <div class="item-actions"><a class="event-register" href="event.html?id=${e.id}">View</a>${e.sale_mode !== 'product' && (e.has_started || e.checkin_open) ? `<button class="event-register" type="button" data-attendance="${e.id}">Attendance${e.has_started ? '' : ` (${e.checked_in_count || 0} in)`}</button>` : ''}${e.sale_mode === 'product' ? `<button class="event-register${e.product ? '' : ' is-on needs-product'}" type="button" data-product="${e.id}">${e.product ? `${e.product.is_ticket ? '🎟️' : '🛍️'} ${esc(e.product.name)} &amp; price` : '⚠️ Say what people get'}</button><button class="event-register" type="button" data-orders="${e.id}">📋 Orders &amp; money${e.product ? ` (${e.product.sold})` : ''}</button>${!e.has_started ? `<button class="event-register" type="button" data-edit-event="${e.id}">Edit details</button>${e.is_draft ? '' : `<a class="event-register" href="checkin.html?event=${e.id}">📷 Scan orders</a>`}` : ''}` : ''}${e.sale_mode !== 'product' && !e.has_started ? `<button class="event-register" type="button" data-edit-event="${e.id}">Edit</button><a class="event-register" href="checkin.html?event=${e.id}">📷 Scan tickets</a><button class="event-register${e.featured ? ' is-on' : ''}" type="button" data-feature="${e.id}" data-on="${e.featured ? 1 : 0}" title="Show on the homepage">${e.featured ? '★ Featured' : '☆ Feature'}</button>${e.price_pence ? `<button class="event-register${e.flash_active ? ' is-on' : ''}" type="button" data-flash="${e.id}">${e.flash_active ? `⚡ ${e.flash_percent}% sale live` : '⚡ Flash sale'}</button>` : ''}` : ''}${e.price_pence && !e.has_started ? `<button class="event-register" type="button" data-promo="${e.id}">% Promo codes${e.promo_count ? ` (${e.promo_count})` : ''}</button>` : ''}<button class="event-register repeat-btn" type="button" data-repeat="${e.id}" title="Copy it as a new unpublished draft with no date">↻ Run again</button>${!e.has_started && !e.is_cancelled && !e.is_draft ? `<button class="text-btn danger-link" type="button" data-cancel-event="${e.id}" data-name="${esc(e.name)}" data-count="${e.registration_count}">Cancel event</button>` : ''}<button class="text-btn danger-link" type="button" data-delete-event="${e.id}">Delete</button></div>
         ${e.price_pence && !e.has_started ? `<form class="flash-form hidden" data-flash-form="${e.id}"><strong>⚡ Flash sale</strong><label>Discount <select name="percent">${[10, 15, 20, 25, 30, 40, 50].map(p => `<option value="${p}"${p === (e.flash_percent || 20) ? ' selected' : ''}>${p}% off</option>`).join('')}</select></label><label>Runs for <select name="hours"><option value="2">2 hours</option><option value="6">6 hours</option><option value="24" selected>24 hours</option><option value="48">48 hours</option><option value="72">3 days</option></select></label><button class="primary-btn" type="submit">${e.flash_active ? 'Restart sale' : 'Start sale & notify members'}</button>${e.flash_active ? `<button class="outline-btn" type="button" data-end-flash="${e.id}">End sale</button><small>Ends in <span data-countdown="${esc(e.flash_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></small>` : ''}</form>` : ''}</div>`;
     }).join('')
-      : '<p class="muted">No events published yet.</p>';
+      : '<p class="muted">No events yet. Use “Create an event” to start one.</p>';
     const sel = $('eventCommunity');
     const keep = sel.value;
     sel.innerHTML = communities.length
@@ -624,7 +630,29 @@
   }
   document.querySelectorAll('.side-link').forEach(b => { b.onclick = () => showPanel(b.dataset.panel); });
 
+  // Published switch on the event summary.
+  $('organizerView').addEventListener('change', async e => {
+    const sw = e.target.closest('[data-publish]');
+    if (!sw) return;
+    const id = Number(sw.dataset.publish);
+    const on = sw.checked;
+    sw.disabled = true;
+    try {
+      const d = await api(`/events/${id}/${on ? 'publish' : 'unpublish'}`, { method: 'POST' });
+      toast(d.message, 'success');
+      await loadOrganizer(); loadPublicEvents();
+      showPanel('organizerEventsPanel');
+      document.querySelector(`[data-event-item="${id}"]`)?.classList.add('just-added');
+    } catch (err) { toast(err.message, 'error'); sw.checked = !on; sw.disabled = false; }
+  });
+
   $('organizerView').addEventListener('click', async e => {
+    const blocked = e.target.closest('.publish-switch.is-blocked');
+    if (blocked) {
+      const ev = state.organizer.events.find(x => x.id === Number(blocked.querySelector('[data-publish]').dataset.publish));
+      if (ev) toast(`Before you can publish, add: ${ev.publish_missing.join(', ')}.`, 'error');
+      return;
+    }
     const edit = e.target.closest('[data-edit]');
     const newEvent = e.target.closest('[data-new-event]');
     const delC = e.target.closest('[data-delete-community]');
@@ -675,10 +703,10 @@
       repeat.disabled = true;
       try {
         const d = await api(`/events/${repeat.dataset.repeat}/repeat`, { method: 'POST', body: {} });
-        toast(`${d.message} You can edit it if needed.`, 'success');
+        toast(d.message, 'success');
         await loadOrganizer();
-        showPanel('organizerEventsPanel');
-        document.querySelector(`[data-edit-event="${d.event.id}"]`)?.closest('.manage-item')?.classList.add('just-added');
+        startEventEdit(d.event.id); // straight into editing the copy, so the organizer can set the new date
+        $('eventDate').focus();
       } catch (err) { toast(err.message, 'error'); repeat.disabled = false; }
       return;
     }
@@ -761,7 +789,7 @@
   const syncSaleMode = () => {
     const product = saleMode() === 'product';
     $('eventForm').classList.toggle('is-product', product);
-    if (!state.editingEventId) $('eventSubmit').textContent = product ? 'Next: add your product →' : 'Publish event';
+    $('eventSubmit').textContent = 'Save';
   };
   document.querySelectorAll('input[name=sale_mode]').forEach(r => r.addEventListener('change', syncSaleMode));
   const tierRows = (boxId, tiers, fromLabel) => {
@@ -774,7 +802,6 @@
   const setRadio = (name, value) => document.querySelectorAll(`input[name=${name}]`).forEach(r => { r.checked = r.value === value; });
   const syncCommunityMode = () => {
     $('groupFields').classList.toggle('hidden', radioVal('community_mode') !== 'group');
-    $('memberFields').classList.toggle('hidden', radioVal('community_mode') !== 'members');
   };
   document.querySelectorAll('input[name=community_mode]').forEach(r => r.addEventListener('change', () => { syncCommunityMode(); productExample(); }));
   document.querySelectorAll('input[name=payment_mode]').forEach(r => r.addEventListener('change', productExample));
@@ -821,7 +848,7 @@
     showPanel('productPanel');
     clearFieldErrors($('productForm'));
     setMessage($('productMessage'), '');
-    $('productIntro').textContent = isNew ? 'Step 2 of 2 — your event is published. Now say what people get: a ticket, or a product they can buy several of.' : 'What people get at this event, its price and discounts.';
+    $('productIntro').textContent = isNew ? 'Say what people get: a ticket, or a product they can buy several of. After saving, publish the event from My events.' : 'What people get at this event, its price and discounts. Saving does not publish: use the Published switch in My events.';
     $('productTitle').textContent = `What people get at “${ev ? ev.name : 'your event'}”`;
     let p = null;
     try { p = (await api(`/events/${id}/product`)).product; } catch { p = null; }
@@ -831,10 +858,9 @@
     productPhotos.forEach((f, i) => f.set(p?.images?.[i] || ''));
     $('prodPrice').value = p ? (p.unit_pence / 100).toFixed(2) : '';
     timeRows(p ? p.time_tiers : null, ev);
-    setRadio('community_mode', p?.community_mode || 'group');
+    setRadio('community_mode', p && p.community_mode === 'none' ? 'none' : 'group');
     setRadio('payment_mode', p?.payment_mode || 'online');
     setRadio('item_kind', p ? (p.is_ticket ? 'ticket' : 'product') : '');
-    $('prodMember').value = p?.member_percent || 10;
     syncCommunityMode();
     $('prodCost').value = p?.cost_pence != null ? (p.cost_pence / 100).toFixed(2) : '';
     $('prodStock').value = p?.stock ?? '';
@@ -859,7 +885,7 @@
     const each = Math.round(unit * (100 - stage) / 100 * (100 - qp) / 100 * (100 - vp) / 100);
     const credits = false;
     const pay = credits ? unit * qty : each * qty;
-    const member = radioVal('community_mode') === 'members' ? Math.round(pay * (Number($('prodMember').value) || 0) / 100) : 0;
+    const member = 0;
     const back = (credits ? (unit - each) * qty : 0) + member;
     $('prodExample').innerHTML = `<strong>Example</strong><span>Someone who orders <b>${qty}</b>${stage ? ' in the first stage' : ''}${vp ? ', once the top group step is reached,' : ''} pays <b>${money(pay)}</b>${credits ? '' : ` (${money(each)} each instead of ${money(unit)})`}${back ? ` and gets <b>${money(back)}</b> back as Community Credits` : ''}.</span>`;
   }
@@ -880,7 +906,7 @@
     const q = num(readTiers('qtyTierInputs'));
     const mode = radioVal('community_mode');
     const vt = mode === 'group' ? num(readTiers('volTierInputs')) : [];
-    const memberPct = mode === 'members' ? Number($('prodMember').value) || 0 : 0;
+    const memberPct = 0;
     const asCredits = false;
     const cost = $('prodCost').value === '' ? null : Math.round(Number($('prodCost').value) * 100);
     const stock = Number($('prodStock').value) || null;
@@ -912,7 +938,7 @@
     const body = {
       name: $('prodName').value.trim(), unit_label: $('prodUnit').value.trim(), details: $('prodDetails').value.trim(),
       images: productPhotos.map(f => document.querySelectorAll('[data-photo-field^=product] [data-photo-value]')[productPhotos.indexOf(f)].value).filter(Boolean),
-      unit_price: $('prodPrice').value.trim(), time_tiers: readTimeRows(), community_mode: radioVal('community_mode'), member_percent: $('prodMember').value.trim(),
+      unit_price: $('prodPrice').value.trim(), time_tiers: readTimeRows(), community_mode: radioVal('community_mode'),
       payment_mode: radioVal('payment_mode'), cost_price: $('prodCost').value.trim(), qty_tiers: readTiers('qtyTierInputs'), volume_tiers: readTiers('volTierInputs'), stock: $('prodStock').value.trim(), max_per_person: $('prodMax').value.trim()
     };
     if (!body.name) { setMessage($('productMessage'), 'Add the product name.', 'error'); $('prodName').classList.add('field-error'); $('prodName').focus(); return; }
@@ -925,7 +951,7 @@
       showPanel('organizerEventsPanel');
     } catch (err) {
       setMessage($('productMessage'), err.message, 'error');
-      const map = { product_name: 'prodName', product_details: 'prodDetails', unit_price: 'prodPrice', time_tiers: 'timeTierInputs', member_percent: 'prodMember', stock: 'prodStock', max_per_person: 'prodMax', unit_label: 'prodUnit', qty_tiers: 'qtyTierInputs', volume_tiers: 'volTierInputs' };
+      const map = { product_name: 'prodName', product_details: 'prodDetails', unit_price: 'prodPrice', time_tiers: 'timeTierInputs', stock: 'prodStock', max_per_person: 'prodMax', unit_label: 'prodUnit', qty_tiers: 'qtyTierInputs', volume_tiers: 'volTierInputs' };
       const el = map[err.field] && $(map[err.field]);
       if (el) { el.classList.add('field-error'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); (el.querySelector?.('input') || el).focus?.(); }
     } finally { $('productSubmit').disabled = false; }
@@ -972,7 +998,7 @@
   });
 
   const COMMUNITY_FIELDS = { name: 'communityName', category: 'communityCategory', description: 'communityDescription', story: 'communityStory', town: 'communityTown', address: 'communityAddress', postcode: 'communityPostcode', latitude: 'communityLatitude', longitude: 'communityLongitude' };
-  const EVENT_FIELDS = { community_id: 'eventCommunity', name: 'eventName', event_date: 'eventDate', event_time: 'eventTime', venue: 'eventVenue', description: 'eventDescription', price: 'eventPrice', capacity: 'eventCapacity', early_price: 'eventEarlyPrice', early_until: 'eventEarlyUntil', early_limit: 'eventEarlyLimit' };
+  const EVENT_FIELDS = { community_id: 'eventCommunity', name: 'eventName', event_date: 'eventDate', event_time: 'eventTime', end_time: 'eventEndTime', venue: 'eventVenue', description: 'eventDescription', price: 'eventPrice', capacity: 'eventCapacity', early_price: 'eventEarlyPrice', early_until: 'eventEarlyUntil', early_limit: 'eventEarlyLimit' };
 
 
   function clearFieldErrors(form) { form.querySelectorAll('.field-error').forEach(el => el.classList.remove('field-error')); }
@@ -1037,15 +1063,19 @@
     if (!ev) return;
     state.editingEventId = id;
     showPanel('createEventPanel');
-    $('eventFormTitle').textContent = `Edit “${ev.name}”`;
-    $('eventSubmit').textContent = 'Save event changes';
+    $('eventFormTitle').textContent = `${ev.is_draft ? 'Edit draft' : 'Edit'}: “${ev.name}”`;
+    $('eventFormIntro').innerHTML = ev.is_draft
+      ? 'This event is an <b>unpublished draft</b>. Save your changes, then use the <b>Published</b> switch in My events once everything marked * is filled in.'
+      : 'This event is <b>published</b>. Saving updates it straight away; to hide it, use the Published switch in My events.';
+    $('eventSubmit').textContent = 'Save';
     $('cancelEventEditBtn').classList.remove('hidden');
     $('eventCommunity').value = ev.community_id;
     $('eventCommunity').disabled = true;
     $('eventName').value = ev.name;
     $('eventDate').value = ev.event_date;
-    $('eventTime').value = ev.event_time;
-    $('eventVenue').value = ev.venue;
+    $('eventTime').value = ev.event_time || '';
+    $('eventEndTime').value = ev.end_time || '';
+    $('eventVenue').value = ev.venue || '';
     $('eventDescription').value = ev.description || '';
     $('eventPrice').value = ev.price_pence ? (ev.price_pence / 100).toFixed(2) : '';
     $('eventCapacity').value = ev.capacity ?? '';
@@ -1066,8 +1096,9 @@
     document.querySelectorAll('input[name=sale_mode]').forEach(r => { r.disabled = false; });
     syncSaleMode();
     clearFieldErrors($('eventForm'));
-    $('eventFormTitle').textContent = 'Publish an event';
-    $('eventSubmit').textContent = 'Publish event';
+    $('eventFormTitle').textContent = 'Create an event';
+    $('eventFormIntro').innerHTML = 'Saving keeps it as an unpublished draft that only you can see. Publish it from <b>My events</b> when it\'s ready. Fields marked * are needed before you can publish.';
+    $('eventSubmit').textContent = 'Save';
     $('cancelEventEditBtn').classList.add('hidden');
   }
   $('cancelEventEditBtn').onclick = () => { resetEventForm(); setMessage($('eventMessage'), ''); showPanel('organizerEventsPanel'); };
@@ -1081,22 +1112,32 @@
     const body = Object.fromEntries(Object.entries(EVENT_FIELDS).map(([k, idName]) => [k, $(idName).value.trim()]));
     body.image_url = $('eventImage').value;
     const editing = state.editingEventId;
-    const missing = ['community_id', 'name', 'event_date', 'event_time', 'venue'].find(k => !body[k]);
+    const ev = editing ? state.organizer.events.find(x => x.id === editing) : null;
+    // A draft only needs a community and a name to be saved; a published event must stay complete.
+    const required = ev && !ev.is_draft ? ['name', 'event_date', 'event_time', 'end_time', 'venue'] : ['community_id', 'name'];
+    const missing = required.find(k => !body[k]);
     if (missing) {
-      setMessage($('eventMessage'), state.organizer.communities.length ? 'Please complete all fields marked with *. Dates must use a valid calendar date.' : 'Create a community before publishing events.', 'error');
+      setMessage($('eventMessage'), !state.organizer.communities.length ? 'Create a community before adding events.'
+        : ev && !ev.is_draft ? 'A published event needs a date, start and end time and a venue.' : 'Choose the community and give the event a name to save it.', 'error');
       return markField(EVENT_FIELDS, missing);
     }
+    if (body.event_time && body.end_time && body.end_time <= body.event_time) { setMessage($('eventMessage'), 'The end time must be after the start time.', 'error'); return markField(EVENT_FIELDS, 'end_time'); }
     $('eventSubmit').disabled = true;
-    setMessage($('eventMessage'), editing ? 'Saving…' : 'Publishing…');
+    setMessage($('eventMessage'), 'Saving…');
     try {
-      const productMode = !editing && saleMode() === 'product';
-      if (productMode) { body.price = ''; body.capacity = ''; body.early_price = ''; body.early_until = ''; body.early_limit = ''; }
+      if (!editing) body.sale_mode = 'product'; // every new event sells one item: a ticket or a product
+      if (!editing || (ev && ev.sale_mode === 'product')) { body.price = ''; body.capacity = ''; body.early_price = ''; body.early_until = ''; body.early_limit = ''; }
       const d = await api(editing ? `/events/${editing}` : '/events', { method: editing ? 'PUT' : 'POST', body });
       resetEventForm();
-      if (productMode) { await loadOrganizer(); toast('Event published. Now add your product.', 'success'); return openProduct(d.event.id, true); }
-      setMessage($('eventMessage'), editing ? `${d.message} “${d.event.name}” has been updated.` : `${d.message} “${d.event.name}” is now listed in public events.`, 'success');
-      toast(d.message, 'success');
+      setMessage($('eventMessage'), '');
+      // After saving, go back to the event summary (My events), where the event can be published once it's complete.
+      const next = d.event.is_draft && d.event.publish_missing && d.event.publish_missing.length
+        ? ` Still needed to publish: ${d.event.publish_missing.join(', ')}.` : d.event.is_draft ? ' Switch it to Published when you are ready.' : '';
+      toast(`${d.message}${next}`, 'success');
       await loadOrganizer();
+      showPanel('organizerEventsPanel');
+      const item = document.querySelector(`[data-event-item="${d.event.id}"]`);
+      if (item) { item.classList.add('just-added'); item.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     } catch (err) {
       setMessage($('eventMessage'), err.message, 'error');
       if (err.field) markField(EVENT_FIELDS, err.field);

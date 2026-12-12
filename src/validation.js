@@ -109,6 +109,14 @@ function eventTime(value, date) {
   return v;
 }
 
+/** End time (HH:MM, same day) — must be after the start time. */
+function endTime(value, start) {
+  const v = typeof value === 'string' ? value.trim().slice(0, 5) : '';
+  if (!TIME_RE.test(v)) throw new ValidationError('Enter a valid end time (HH:MM, 24-hour).', 'end_time');
+  if (start && v <= start) throw new ValidationError('The end time must be after the start time.', 'end_time');
+  return v;
+}
+
 /** Parses a route id. Throws a 400 for anything other than a positive integer. */
 function id(value, label = 'ID') {
   const s = String(value ?? '');
@@ -214,6 +222,6 @@ function normalisePostcode(value) {
 
 module.exports = {
   CATEGORIES, ROLES, UK_BOUNDS, ValidationError,
-  text, email, password, role, category, coordinates, imageUrl, eventDate, eventTime, id, pricePence, capacity, rating, localDateTime, earlyBird, promoCode, percentOff, testCard,
+  text, email, password, role, category, coordinates, imageUrl, eventDate, eventTime, endTime, id, pricePence, capacity, rating, localDateTime, earlyBird, promoCode, percentOff, testCard,
   isValidCoordinate, inUk, todayIso, nowTime, normalisePostcode, UK_POSTCODE_RE
 };

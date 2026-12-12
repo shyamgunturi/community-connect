@@ -6,7 +6,7 @@
 
   const whenSaved = iso => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const ticketOf = (e, user) => ({
-    code: e.ticket.code, event_name: e.name, community_name: e.community_name, event_date: e.event_date, event_time: e.event_time,
+    code: e.ticket.code, event_name: e.name, community_name: e.community_name, event_date: e.event_date, event_time: e.time_range || e.event_time,
     venue: e.venue, holder: user?.name, ticket_number: user ? `CC-${String(e.id).padStart(4, '0')}-${String(user.id).padStart(5, '0')}` : '',
     ticket_type: e.ticket.type, amount_pence: e.ticket.amount, checked_in: e.ticket.checked_in
   });

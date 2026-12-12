@@ -33,7 +33,7 @@
         <div class="detail-meta event-facts">
           <span><b>Community</b><a href="community.html?id=${e.community_id}">${icon(e.community_category)} ${esc(e.community_name)}</a></span>
           <span><b>Date</b>📅 ${esc(formatDate(e.event_date))}</span>
-          <span><b>Time</b>◷ ${esc(e.event_time)}</span>
+          <span><b>Time</b>◷ ${esc(e.time_range || e.event_time)}</span>
           <span><b>Venue</b>⌖ ${esc(e.venue)}${e.community_town && !String(e.venue).toLowerCase().includes(e.community_town.toLowerCase()) ? ', ' + esc(e.community_town) : ''}</span>
           <span><b>Ticket</b>🎟 ${!e.price_pence ? 'Free' : e.current_price_pence < e.price_pence ? `<s class="was">${money(e.price_pence)}</s> <strong class="now-price">${money(e.current_price_pence)}</strong> ${CC.ticketLabel(e.ticket_type_now).toLowerCase()}` : money(e.price_pence)}</span>
           <span><b>${e.is_past ? 'Registered' : 'Places'}</b>👥 ${e.capacity && !e.is_past ? (e.is_full ? `Full — ${e.capacity} booked` : `${e.spots_left} of ${e.capacity} left`) : `${plural(e.registration_count, 'person', 'people')} registered`}</span>
@@ -231,14 +231,25 @@
     if (location.hash === '#feedback') $('eventAccess').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
+  /** Organizer previewing an unpublished draft: say clearly that nobody else can see it. */
+  function draftBanner(e) {
+    document.getElementById('draftBanner')?.remove();
+    if (!e.is_draft) return;
+    const b = document.createElement('div');
+    b.id = 'draftBanner'; b.className = 'draft-banner'; b.setAttribute('role', 'status');
+    b.innerHTML = `<strong>📝 Draft preview — only you can see this event</strong><span>${e.publish_missing && e.publish_missing.length
+      ? `To publish it, add: ${esc(e.publish_missing.join(', '))}.` : 'It is ready: switch it to Published in My events.'}</span><a class="primary-btn" href="index.html#organizer">Go to My events</a>`;
+    $('eventContent').before(b);
+    $('eventAccess').classList.add('hidden');
+  }
+
   async function load() {
     if (!/^\d+$/.test(id || '')) { Detail.notFound('eventContent', 'Event not found', 'This link is missing a valid event. Return to the events list and choose an event.'); return; }
     try {
       event = (await api(`/events/${id}`)).event;
-      if (event.sale_mode === 'product' && window.ProductPage) { await ProductPage.load(event, load); return; }
-      renderEvent(event);
-      renderAccess();
-      CC.countdownNow();
+      if (event.sale_mode === 'product' && window.ProductPage) await ProductPage.load(event, load);
+      else { renderEvent(event); renderAccess(); CC.countdownNow(); }
+      draftBanner(event);
     } catch (e) {
       $('eventAccess').classList.add('hidden');
       if (e.status === 404 || e.status === 400) Detail.notFound('eventContent', 'Event not found', 'This event may have been removed by its organizer.');

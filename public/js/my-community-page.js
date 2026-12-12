@@ -27,7 +27,7 @@
       ${photo(e.image_url || e.community_image_url, e.name, 'member-event-photo')}
       <div class="member-event-body">
         <h3><a href="event.html?id=${e.id}">${esc(e.name)}</a></h3>
-        <p class="big-fact">📅 ${esc(formatDate(e.event_date))} at ${esc(e.event_time)}</p>
+        <p class="big-fact">📅 ${esc(formatDate(e.event_date))} at ${esc(e.time_range || e.event_time)}</p>
         <p class="big-fact">📍 ${esc(e.venue)}</p>
         <p class="member-event-tags"><span class="price-tag${e.price_pence ? '' : ' is-free'}">${esc(priceLabel)}</span>${e.capacity && !e.is_full ? `<span>${plural(e.spots_left, 'place')} left</span>` : ''}${e.early_active ? '<span>Early-bird price now</span>' : ''}${e.flash_active ? `<span>Flash sale ${e.flash_percent}% off</span>` : ''}</p>
         <div class="member-event-action">${action}</div>

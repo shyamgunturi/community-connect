@@ -34,7 +34,7 @@
     $('communityEventsCard').classList.remove('hidden');
     $('communityEvents').innerHTML = events.length ? events.map(e => `<div class="event-item">
         ${photo(e.image_url || e.community_image_url, e.name, 'event-thumb')}
-        <div class="event-copy"><strong>${esc(e.name)}</strong><small>${esc(formatDate(e.event_date))} · ${esc(e.event_time)} · ${esc(e.venue)}</small>${e.registered ? '<small class="ok-label">✓ You are registered</small>' : ''}</div>
+        <div class="event-copy"><strong>${esc(e.name)}</strong><small>${esc(formatDate(e.event_date))} · ${esc(e.time_range || e.event_time)} · ${esc(e.venue)}</small>${e.registered ? '<small class="ok-label">✓ You are registered</small>' : ''}</div>
         <a class="event-register" href="event.html?id=${e.id}">View event</a></div>`).join('')
       : '<p class="muted">No upcoming events yet. Check back soon.</p>';
   }

@@ -26,7 +26,7 @@
       </section>
 
       <section class="going-facts" aria-label="When and where">
-        <div><span aria-hidden="true">📅</span><small>When</small><strong>${esc(formatDate(e.event_date))}</strong><strong>${esc(e.event_time)}</strong></div>
+        <div><span aria-hidden="true">📅</span><small>When</small><strong>${esc(formatDate(e.event_date))}</strong><strong>${esc(e.time_range || e.event_time)}</strong></div>
         <div><span aria-hidden="true">📍</span><small>Where</small><strong>${esc(where)}</strong><a class="map-link" href="https://www.openstreetmap.org/search?query=${encodeURIComponent(where)}" target="_blank" rel="noopener">Open the map ↗</a></div>
         <div><span aria-hidden="true">👥</span><small>Community</small><strong>${esc(e.community_name)}</strong><a class="map-link" href="my-community.html?id=${e.community_id}">Open community →</a></div>
       </section>

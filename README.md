@@ -74,6 +74,16 @@ Suggested demo:
 3. **Participant** — *Events* → open your event → *Log in / Register to take part* → create a participant account → **Join** (step 1) → **Register** (step 2). *My dashboard* shows the community and the event.
 4. **Persistence** — stop the server (Ctrl+C), `npm start` again, log in: everything is still there.
 
+## What's new in v14: drafts, publishing and end times (Glen's second round of feedback)
+
+- **Saving is not publishing.** New events are saved as **drafts** that only the organizer can see. The form's button is **Save**, and after saving you go back to **My events** (the event summary).
+- **A Published switch** on each event in My events. It only works once every required field is filled in (date, start time, **end time**, venue, and what people get); otherwise the event says exactly what is missing. Unpublishing hides the event from participants again, but is refused once people have booked or ordered (cancel the event instead, so they are refunded).
+- **Drafts are invisible to participants**: not in lists, the community page, search or direct links. The organizer sees a "Draft preview" banner on the event page.
+- **Run again / copy** makes an **unpublished draft with no date** (same details, item, discounts and promo codes; early-bird stages are cleared because they belong to the old dates) and opens it for editing.
+- **Events have an end time**, shown as e.g. "18:00–20:30" everywhere and used in calendar files.
+- **One community discount**: the members' reward option was removed; the group discount ("together we save") is a simple on/off.
+- API: `POST /api/events` creates a draft; `POST /api/events/:id/publish` and `/unpublish`; each event the organizer owns has `publish_missing` and `can_publish`.
+
 ## What's new in v13: one kind of event, online payment for everything (Glen's feedback)
 
 - **Logged out, "For organizers" makes sense.** Instead of greyed-out forms that looked like a broken mock-up, visitors see what organizers can do, with **Create an organizer account** and **Log in**.

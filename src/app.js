@@ -286,16 +286,31 @@ function createApp({ db, config }) {
     return b;
   }
 
+  /** What still has to be filled in before an event can be published (empty = ready). */
+  function publishMissing(e) {
+    const miss = [];
+    if (!e.event_date) miss.push('date');
+    else if (e.event_date < today() || (e.event_date === today() && e.event_time && e.event_time <= now())) miss.push('a date in the future');
+    if (!e.event_time) miss.push('start time');
+    if (!e.end_time) miss.push('end time');
+    if (!e.venue) miss.push('venue');
+    if (e.sale_mode === 'product' && !db.prepare('SELECT 1 FROM event_products WHERE event_id = ?').get(e.id)) miss.push('what people get');
+    return miss;
+  }
+
   function shapeEventBase(e, userId) {
-    const isPast = e.event_date < today() || (e.event_date === today() && e.event_time < now());
+    const isDraft = e.status === 'draft';
+    const isPast = !isDraft && (e.event_date < today() || (e.event_date === today() && e.event_time < now()));
     const held = (e.held_count ?? e.registration_count ?? 0) + (e.offered_count || 0);
     const price = pricing(e);
     const [myStatus, myType, myAmount, myRef, myCode, myReferral, myCheckedBy, myCheckedAt] = String(e.my_ticket || '').split('|');
     const [wStatus, wOfferedAt, wPos] = String(e.my_waitlist || '').split('|');
     const earlyLeft = e.early_limit ? Math.max(0, e.early_limit - (e.early_sold || 0)) : null;
     return {
-      id: e.id, community_id: e.community_id, name: e.name, event_date: e.event_date, event_time: e.event_time,
-      starts_at: `${e.event_date}T${e.event_time}`,
+      id: e.id, community_id: e.community_id, name: e.name, event_date: e.event_date, event_time: e.event_time, end_time: e.end_time || null,
+      time_range: e.event_time ? (e.end_time ? `${e.event_time}–${e.end_time}` : e.event_time) : '',
+      starts_at: `${e.event_date}T${e.event_time}`, ends_at: e.end_time ? `${e.event_date}T${e.end_time}` : null,
+      is_draft: isDraft, is_published: e.status === 'published', published_at: e.published_at || null,
       venue: e.venue, description: e.description || '', image_url: e.image_url || '', status: e.status, created_at: e.created_at,
       community_name: e.community_name, community_town: e.community_town, community_category: e.community_category,
       community_image_url: e.community_image_url || '',
@@ -317,15 +332,16 @@ function createApp({ db, config }) {
       waitlist_count: e.waitlist_count || 0,
       my_waitlist: wStatus ? { status: wStatus, position: Number(wPos) || null,
         offer_expires_at: wStatus === 'offered' && wOfferedAt ? new Date(new Date(`${wOfferedAt.replace(' ', 'T')}Z`).getTime() + WAITLIST_OFFER_HOURS * 3600e3).toISOString() : null } : null,
-      checkin_open: Date.now() >= new Date(`${e.event_date}T${e.event_time}:00`).getTime() - CHECKIN_OPENS_HOURS * 3600e3,
+      checkin_open: !isDraft && Date.now() >= new Date(`${e.event_date}T${e.event_time}:00`).getTime() - CHECKIN_OPENS_HOURS * 3600e3,
       avg_rating: e.avg_rating ?? null, rating_count: e.rating_count ?? 0,
       registered: !!e.registered, is_member: !!e.is_member, is_owner: userId != null && e.owner_id === userId, is_past: isPast,
-      has_started: e.event_date < today() || (e.event_date === today() && e.event_time <= now()),
+      has_started: !isDraft && (e.event_date < today() || (e.event_date === today() && e.event_time <= now())),
       attended: e.my_attended === 1, my_rating: e.my_rating ?? null,
       my_ticket: myStatus ? { payment_status: myStatus, ticket_type: myType || null, amount_pence: Number(myAmount) || 0, payment_ref: myStatus === 'pending' ? myRef : undefined,
         ticket_code: ['free', 'paid'].includes(myStatus) ? myCode || null : undefined, referral_code: ['free', 'paid'].includes(myStatus) ? myReferral || null : undefined,
         checked_in: !!myCheckedBy || e.my_attended === 1, checked_in_at: myCheckedAt || null } : null,
       // Organizer-only figures
+      ...(userId != null && e.owner_id === userId && e.status !== 'cancelled' ? { publish_missing: publishMissing(e), can_publish: publishMissing(e).length === 0 } : {}),
       ...(userId != null && e.owner_id === userId ? { attended_count: e.attended_count ?? 0, revenue_pence: e.revenue_pence ?? 0, early_sold: e.early_sold ?? 0, promo_count: e.promo_count ?? 0, checked_in_count: e.checked_in_count ?? 0 } : {})
     };
   }
@@ -713,20 +729,24 @@ function createApp({ db, config }) {
   /** Validates the editable fields of an event. `existing` is passed when editing. */
   function eventInput(body, existing) {
     const b = body || {};
+    // A draft can be saved half-finished; a published event must stay complete.
+    const draft = !existing || existing.status === 'draft';
+    const given = k => b[k] !== undefined && b[k] !== null && String(b[k]).trim() !== '';
     const name = v.text(b.name, { field: 'name', label: 'Event name', min: 3, max: 100, required: true });
-    const date = v.eventDate(b.event_date);
-    const time = v.eventTime(b.event_time, date);
-    const venue = v.text(b.venue, { field: 'venue', label: 'Venue', min: 2, max: 150, required: true });
+    const date = !draft || given('event_date') ? v.eventDate(b.event_date) : '';
+    const time = !draft || given('event_time') ? v.eventTime(b.event_time, date) : '';
+    const end = !draft || given('end_time') ? v.endTime(b.end_time, time) : null;
+    const venue = v.text(b.venue, { field: 'venue', label: 'Venue', min: 2, max: 150, required: !draft });
     const description = v.text(b.description, { field: 'description', label: 'Event details', max: 2000 });
     const image = v.imageUrl(b.image_url);
     const price = v.pricePence(b.price);
     const cap = v.capacity(b.capacity);
-    const early = v.earlyBird(b, price, date, time);
+    const early = date && time ? v.earlyBird(b, price, date, time) : { early_price: null, early_until: null, early_limit: null };
     if (existing && cap != null) {
       const booked = db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id = ?').get(existing.id).n;
       if (cap < booked) throw new v.ValidationError(`Capacity cannot be lower than the ${booked} people already registered.`, 'capacity');
     }
-    return { name, date, time, venue, description, image, price, cap, ...early };
+    return { name, date, time, end, venue, description, image, price, cap, ...early };
   }
 
   function requireOwnedEvent(id, user) {
@@ -736,9 +756,11 @@ function createApp({ db, config }) {
     return e;
   }
 
-  const insertEventStmt = db.prepare(`INSERT INTO events(community_id, name, event_date, event_time, venue, description, image_url, price_pence, capacity,
-      early_price_pence, early_until, early_limit, repeated_from, status, created_at)
-    VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', datetime('now'))`);
+  // New events (and copies) start as unpublished drafts that only sell one item; the organizer publishes them from the event summary.
+  const insertEventStmt = db.prepare(`INSERT INTO events(community_id, name, event_date, event_time, end_time, venue, description, image_url, price_pence, capacity,
+      early_price_pence, early_until, early_limit, repeated_from, sale_mode, status, created_at)
+    VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', datetime('now'))`);
+  const dupStmt = db.prepare("SELECT id FROM events WHERE community_id = ? AND name = ? COLLATE NOCASE AND event_date = ? AND event_time = ? AND event_date <> '' AND id != ? AND status <> 'cancelled'");
 
   app.post('/api/events', requireAuth, requireRole('organizer'), (req, res) => {
     const b = req.body || {};
@@ -746,65 +768,82 @@ function createApp({ db, config }) {
     const communityId = v.id(b.community_id, 'community ID');
     const c = requireOwnedCommunity(communityId, req.user);
     const x = eventInput(b);
-    const dup = db.prepare('SELECT id FROM events WHERE community_id = ? AND name = ? COLLATE NOCASE AND event_date = ? AND event_time = ?').get(c.id, x.name, x.date, x.time);
-    if (dup) throw new HttpError(409, 'This event has already been published.', { field: 'name' });
-    const r = insertEventStmt.run(c.id, x.name, x.date, x.time, x.venue, x.description, x.image, x.price, x.cap, x.early_price, x.early_until, x.early_limit, null);
-    notifyMembers(c.id, 'new_event', `New event in ${c.name}`, `${x.name} · ${x.date} at ${x.time}`, `/event.html?id=${Number(r.lastInsertRowid)}`, req.user.id);
-    res.status(201).json({ event: shapeEvent(loadEvent(Number(r.lastInsertRowid), req.user.id), req.user.id), message: 'Event published.' });
+    if (x.date && dupStmt.get(c.id, x.name, x.date, x.time, 0)) throw new HttpError(409, 'You already have an event with this name at that date and time.', { field: 'name' });
+    const saleMode = b.sale_mode === 'ticket' ? 'ticket' : 'product';
+    const r = insertEventStmt.run(c.id, x.name, x.date, x.time, x.end, x.venue || '', x.description, x.image, saleMode === 'product' ? 0 : x.price, saleMode === 'product' ? null : x.cap,
+      saleMode === 'product' ? null : x.early_price, saleMode === 'product' ? null : x.early_until, saleMode === 'product' ? null : x.early_limit, null, saleMode);
+    res.status(201).json({ event: shapeEvent(loadEvent(Number(r.lastInsertRowid), req.user.id), req.user.id), message: 'Saved as a draft. Only you can see it until you publish it.' });
   });
 
   app.put('/api/events/:id', requireAuth, requireRole('organizer'), (req, res) => {
     const id = v.id(req.params.id, 'event ID');
     const existing = requireOwnedEvent(id, req.user);
+    if (existing.status === 'cancelled') throw new HttpError(400, 'This event has been cancelled, so it can no longer be edited.');
     const x = eventInput(req.body, existing);
-    const dup = db.prepare('SELECT id FROM events WHERE community_id = ? AND name = ? COLLATE NOCASE AND event_date = ? AND event_time = ? AND id != ?').get(existing.community_id, x.name, x.date, x.time, id);
-    if (dup) throw new HttpError(409, 'Another event with this name already runs at that date and time.', { field: 'name' });
-    db.prepare(`UPDATE events SET name = ?, event_date = ?, event_time = ?, venue = ?, description = ?, image_url = ?, price_pence = ?, capacity = ?,
-      early_price_pence = ?, early_until = ?, early_limit = ? WHERE id = ?`)
-      .run(x.name, x.date, x.time, x.venue, x.description, x.image, x.price, x.cap, x.early_price, x.early_until, x.early_limit, id);
-    processWaitlist(id);
-    res.json({ event: shapeEvent(loadEvent(id, req.user.id), req.user.id), message: 'Event updated.' });
+    if (x.date && dupStmt.get(existing.community_id, x.name, x.date, x.time, id)) throw new HttpError(409, 'Another event with this name already runs at that date and time.', { field: 'name' });
+    if (existing.sale_mode === 'product') {
+      // Price, capacity and discounts of a one-item event live on its item ("What people get"), not on the event details.
+      db.prepare('UPDATE events SET name = ?, event_date = ?, event_time = ?, end_time = ?, venue = ?, description = ?, image_url = ? WHERE id = ?')
+        .run(x.name, x.date, x.time, x.end, x.venue || '', x.description, x.image, id);
+    } else {
+      db.prepare(`UPDATE events SET name = ?, event_date = ?, event_time = ?, end_time = ?, venue = ?, description = ?, image_url = ?, price_pence = ?, capacity = ?,
+        early_price_pence = ?, early_until = ?, early_limit = ? WHERE id = ?`)
+        .run(x.name, x.date, x.time, x.end, x.venue || '', x.description, x.image, x.price, x.cap, x.early_price, x.early_until, x.early_limit, id);
+    }
+    if (existing.status === 'published') processWaitlist(id);
+    const ev = shapeEvent(loadEvent(id, req.user.id), req.user.id);
+    res.json({ event: ev, message: ev.is_draft ? (ev.can_publish ? 'Saved. It is ready to publish.' : 'Saved as a draft.') : 'Changes saved.' });
+  });
+
+  /** Publish: makes a complete event visible to participants and tells the community's members. */
+  app.post('/api/events/:id/publish', requireAuth, requireRole('organizer'), (req, res) => {
+    const id = v.id(req.params.id, 'event ID');
+    const e = requireOwnedEvent(id, req.user);
+    if (e.status === 'cancelled') throw new HttpError(400, 'This event has been cancelled.');
+    if (e.status === 'published') return res.json({ event: shapeEvent(loadEvent(id, req.user.id), req.user.id), message: 'This event is already published.' });
+    const missing = publishMissing(e);
+    if (missing.length) throw new HttpError(400, `Before you can publish, add: ${missing.join(', ')}.`, { code: 'NOT_READY', missing });
+    db.prepare("UPDATE events SET status = 'published', published_at = COALESCE(published_at, datetime('now')) WHERE id = ?").run(id);
+    const firstTime = !e.published_at;
+    const ev = shapeEvent(loadEvent(id, req.user.id), req.user.id);
+    if (firstTime) notifyMembers(e.community_id, 'new_event', `New event in ${ev.community_name}`, `${ev.name} · ${ev.event_date} at ${ev.event_time}`, `/event.html?id=${id}`, req.user.id);
+    res.json({ event: ev, message: `“${ev.name}” is published. Participants can now see it.` });
+  });
+
+  /** Unpublish: hides the event from participants again. Not possible once people have booked or ordered (cancel it instead). */
+  app.post('/api/events/:id/unpublish', requireAuth, requireRole('organizer'), (req, res) => {
+    const id = v.id(req.params.id, 'event ID');
+    const e = requireOwnedEvent(id, req.user);
+    if (e.status !== 'published') return res.json({ event: shapeEvent(loadEvent(id, req.user.id), req.user.id), message: 'This event is not published.' });
+    const booked = db.prepare(`SELECT (SELECT COUNT(*) FROM event_registrations WHERE event_id = ? AND payment_status IN ('free', 'paid', 'pending'))
+      + (SELECT COUNT(*) FROM product_orders WHERE event_id = ? AND status IN ('pending', 'reserved', 'paid', 'collected')) AS n`).get(id, id).n;
+    if (booked) throw new HttpError(400, `${booked === 1 ? 'Someone has' : `${booked} people have`} already booked or ordered, so it can't be unpublished. Cancel the event instead (everyone is refunded).`, { code: 'HAS_BOOKINGS' });
+    db.prepare("UPDATE events SET status = 'draft' WHERE id = ?").run(id);
+    res.json({ event: shapeEvent(loadEvent(id, req.user.id), req.user.id), message: 'Unpublished. Participants can no longer see this event.' });
   });
 
   /**
-   * "Run again": copies an event (name, time, venue, description, photo, price, capacity) to a new date.
-   * Default date = the next same weekday after today (one week after the original if that is still ahead).
+   * "Run again" / copy: makes an unpublished draft with the same details, item and discounts but NO date.
+   * The organizer edits it (date, times…) and publishes it from the event summary when it is ready.
    */
   app.post('/api/events/:id/repeat', requireAuth, requireRole('organizer'), (req, res) => {
     const id = v.id(req.params.id, 'event ID');
     const src = requireOwnedEvent(id, req.user);
-    const b = req.body || {};
-    let date;
-    if (b.event_date) date = v.eventDate(b.event_date);
-    else {
-      const d = new Date(`${src.event_date}T00:00:00`);
-      do { d.setDate(d.getDate() + 7); } while (v.todayIso(d) < today() || (v.todayIso(d) === today() && src.event_time <= now()));
-      // Skip dates that already have this event
-      while (db.prepare('SELECT 1 FROM events WHERE community_id = ? AND name = ? COLLATE NOCASE AND event_date = ? AND event_time = ?').get(src.community_id, src.name, v.todayIso(d), src.event_time)) d.setDate(d.getDate() + 7);
-      date = v.eventDate(v.todayIso(d));
-    }
-    const time = v.eventTime(b.event_time || src.event_time, date);
-    const dup = db.prepare('SELECT id FROM events WHERE community_id = ? AND name = ? COLLATE NOCASE AND event_date = ? AND event_time = ?').get(src.community_id, src.name, date, time);
-    if (dup) throw new HttpError(409, 'This event is already scheduled on that date.', { field: 'event_date' });
-    // Early bird keeps the same gap before the event (e.g. "ends 3 days before"), if that is still in the future.
-    let earlyUntil = null;
-    if (src.early_price_pence != null && src.early_until) {
-      const gap = new Date(`${src.event_date}T${src.event_time}:00`) - new Date(`${src.early_until}:00`);
-      const until = new Date(new Date(`${date}T${time}:00`).getTime() - gap);
-      const p2 = n => String(n).padStart(2, '0');
-      const local = `${v.todayIso(until)}T${p2(until.getHours())}:${p2(until.getMinutes())}`;
-      if (local > `${today()}T${now()}`) earlyUntil = local;
-    }
     const newId = db.transaction(() => {
-      const r = insertEventStmt.run(src.community_id, src.name, date, time, src.venue, src.description, src.image_url, src.price_pence, src.capacity,
-        earlyUntil ? src.early_price_pence : null, earlyUntil, earlyUntil ? src.early_limit : null, src.id);
+      const r = insertEventStmt.run(src.community_id, src.name, '', src.event_time || '', src.end_time || null, src.venue, src.description, src.image_url,
+        src.price_pence, src.capacity, null, null, null, src.id, src.sale_mode || 'ticket');
       const id2 = Number(r.lastInsertRowid);
       db.prepare(`INSERT INTO event_promo_codes(event_id, code, percent_off, max_uses, created_at)
         SELECT ?, code, percent_off, max_uses, datetime('now') FROM event_promo_codes WHERE event_id = ?`).run(id2, src.id);
+      // The item and its discounts come too — except the time stages, which belong to the old dates.
+      db.prepare(`INSERT INTO event_products(event_id, name, details, images, unit_label, unit_pence, time_tiers, qty_tiers, volume_tiers, community_mode, member_percent, reward_as,
+          payment_mode, stock, max_per_person, cost_pence, created_at, updated_at)
+        SELECT ?, name, details, images, unit_label, unit_pence, '[]', qty_tiers, volume_tiers, CASE WHEN community_mode = 'members' THEN 'none' ELSE community_mode END, NULL, 'price',
+          payment_mode, stock, max_per_person, cost_pence, datetime('now'), datetime('now') FROM event_products WHERE event_id = ?`).run(id2, src.id);
       return id2;
     })();
     const event = shapeEvent(loadEvent(newId, req.user.id), req.user.id);
-    res.status(201).json({ event, message: `“${src.name}” is scheduled again for ${date} at ${time}.` });
+    res.status(201).json({ event, message: `Copied “${src.name}” as an unpublished draft. Add the date, save, then publish it.` });
   });
 
   app.delete('/api/events/:id', requireAuth, requireRole('organizer'), (req, res) => {
@@ -1166,7 +1205,8 @@ function createApp({ db, config }) {
   function eventTimes(e) {
     const [y, mo, d] = e.event_date.split('-').map(Number);
     const [h, mi] = e.event_time.split(':').map(Number);
-    const end = new Date(Date.UTC(y, mo - 1, d, h + 2, mi));
+    const [eh, emi] = e.end_time ? e.end_time.split(':').map(Number) : [h + 2, mi]; // the organizer's end time (older events: 2 hours)
+    const end = new Date(Date.UTC(y, mo - 1, d, eh, emi));
     const pad = n => String(n).padStart(2, '0');
     const fmt = (Y, M, D, H, Mi) => `${Y}${pad(M)}${pad(D)}T${pad(H)}${pad(Mi)}00`;
     return { start: fmt(y, mo, d, h, mi), end: fmt(end.getUTCFullYear(), end.getUTCMonth() + 1, end.getUTCDate(), end.getUTCHours(), end.getUTCMinutes()) };
@@ -1688,7 +1728,7 @@ function createApp({ db, config }) {
   app.get('/api/organizer/analytics', requireAuth, requireRole('organizer'), (req, res) => {
     const months = Math.min(Math.max(Number(req.query.months) || 6, 3), 12);
     const events = db.prepare(`${EVENT_SELECT} WHERE c.owner_id = ? ORDER BY e.event_date, e.event_time`)
-      .all(...eventParams(req.user.id), req.user.id).map(e => shapeEvent(e, req.user.id));
+      .all(...eventParams(req.user.id), req.user.id).map(e => shapeEvent(e, req.user.id)).filter(e => !e.is_draft);
     const communities = db.prepare(`SELECT c.id, c.name, c.category,
         (SELECT COUNT(*) FROM memberships m WHERE m.community_id = c.id) AS members
       FROM communities c WHERE c.owner_id = ? ORDER BY c.name`).all(req.user.id);

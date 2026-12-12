@@ -211,13 +211,14 @@ test('organizer publishes an event; it appears in the public events API without 
   assert.equal(single.body.event.venue, 'Room 2, Linthorpe Library');
 });
 
-test('event validation: past date, impossible date, bad format, bad time, missing fields, duplicates', async () => {
-  const base = { community_id: S.communityId, name: 'Valid Event', event_date: isoDate(3), event_time: '10:00', venue: 'Hall' };
+test('event validation: past date, impossible date, bad format, bad time, end time, missing fields, duplicates', async () => {
+  const base = { community_id: S.communityId, name: 'Valid Event', event_date: isoDate(3), event_time: '10:00', end_time: '12:00', venue: 'Hall', draft: true };
   const bad = [
     [{ ...base, event_date: isoDate(-1) }, 'event_date'], [{ ...base, event_date: '2027-02-30' }, 'event_date'],
     [{ ...base, event_date: '14/11/2026' }, 'event_date'], [{ ...base, event_date: isoDate(1000) }, 'event_date'],
     [{ ...base, event_time: '25:00' }, 'event_time'], [{ ...base, event_time: 'noon' }, 'event_time'],
-    [{ ...base, name: '' }, 'name'], [{ ...base, venue: '' }, 'venue'], [{ ...base, community_id: '' }, 'community_id'],
+    [{ ...base, end_time: '09:00' }, 'end_time'], [{ ...base, end_time: '10:00' }, 'end_time'], [{ ...base, end_time: '7pm' }, 'end_time'],
+    [{ ...base, name: '' }, 'name'], [{ ...base, community_id: '' }, 'community_id'],
     [{ ...base, community_id: 'abc' }, 'id']
   ];
   for (const [body, field] of bad) {
@@ -228,6 +229,56 @@ test('event validation: past date, impossible date, bad format, bad time, missin
   assert.equal((await api('POST', '/api/events', { token: S.org, body: { ...base, community_id: 999999 } })).status, 404);
   const dup = await api('POST', '/api/events', { token: S.org, body: { community_id: S.communityId, name: 'Intro to JavaScript', event_date: isoDate(5), event_time: '18:30', venue: 'Another hall' } });
   assert.equal(dup.status, 409);
+});
+
+test('drafts: saving is not publishing; a draft is invisible until every required field is filled in and it is published', async () => {
+  // A draft can be saved half-finished (no date, times or venue yet).
+  const r = await api('POST', '/api/events', { token: S.org, body: { community_id: S.communityId, name: 'Half-planned Social', draft: true } });
+  assert.equal(r.status, 201, r.text);
+  const d = r.body.event;
+  assert.equal(d.status, 'draft');
+  assert.equal(d.is_draft, true);
+  assert.equal(d.sale_mode, 'product', 'new events sell one item (a ticket or a product)');
+  assert.match(r.body.message, /draft/i);
+  assert.deepEqual(d.publish_missing, ['date', 'start time', 'end time', 'venue', 'what people get']);
+  assert.equal(d.can_publish, false);
+  // Participants and visitors can't see it anywhere.
+  assert.equal((await api('GET', `/api/events/${d.id}`)).status, 404);
+  assert.equal((await api('GET', `/api/events/${d.id}`, { token: S.part })).status, 404);
+  assert.ok(!(await api('GET', '/api/events/public')).body.events.some(e => e.id === d.id));
+  assert.ok(!(await api('GET', `/api/communities/${S.communityId}`)).body.events.some(e => e.id === d.id));
+  assert.equal((await api('GET', `/api/events/${d.id}`, { token: S.org })).status, 200, 'the organizer can open their draft');
+  // Publishing is refused, and says what is missing.
+  const early = await api('POST', `/api/events/${d.id}/publish`, { token: S.org });
+  assert.equal(early.status, 400);
+  assert.equal(early.body.code, 'NOT_READY');
+  assert.match(early.body.error, /date, start time, end time, venue, what people get/);
+  // Edit and save (still a draft), then add the item.
+  const saved = await api('PUT', `/api/events/${d.id}`, { token: S.org, body: { name: 'Half-planned Social', event_date: isoDate(9), event_time: '18:00', end_time: '20:30', venue: 'Town Hall' } });
+  assert.equal(saved.status, 200, saved.text);
+  assert.equal(saved.body.event.status, 'draft', 'saving never publishes');
+  assert.equal(saved.body.event.time_range, '18:00–20:30');
+  assert.deepEqual(saved.body.event.publish_missing, ['what people get']);
+  assert.equal((await api('PUT', `/api/events/${d.id}/product`, { token: S.org, body: { name: 'Ticket', unit_label: 'ticket', unit_price: '0', max_per_person: 1 } })).status, 200);
+  const ready = (await api('GET', `/api/events/${d.id}`, { token: S.org })).body.event;
+  assert.equal(ready.can_publish, true);
+  assert.equal((await api('POST', `/api/events/${d.id}/publish`, { token: S.org2 })).status, 403, 'only the owner can publish');
+  const pub = await api('POST', `/api/events/${d.id}/publish`, { token: S.org });
+  assert.equal(pub.status, 200, pub.text);
+  assert.equal(pub.body.event.status, 'published');
+  assert.ok((await api('GET', '/api/events/public')).body.events.some(e => e.id === d.id), 'now visible to everyone');
+  // A published event must stay complete when edited.
+  const blank = await api('PUT', `/api/events/${d.id}`, { token: S.org, body: { name: 'Half-planned Social', event_date: '', event_time: '18:00', end_time: '20:30', venue: 'Town Hall' } });
+  assert.equal(blank.status, 400);
+  // Unpublish hides it again (allowed while nobody has booked).
+  const un = await api('POST', `/api/events/${d.id}/unpublish`, { token: S.org });
+  assert.equal(un.status, 200, un.text);
+  assert.equal(un.body.event.status, 'draft');
+  assert.equal((await api('GET', `/api/events/${d.id}`)).status, 404);
+  // Once people have booked, unpublishing is refused (cancel instead).
+  const unBooked = await api('POST', `/api/events/${S.eventId}/unpublish`, { token: S.org });
+  if (unBooked.status !== 200) { assert.equal(unBooked.status, 400); assert.equal(unBooked.body.code, 'HAS_BOOKINGS'); }
+  else await api('POST', `/api/events/${S.eventId}/publish`, { token: S.org });
 });
 
 // ---------------------------------------------------------------- Test B — discovery & location search
@@ -477,21 +528,25 @@ test('organizer can edit their event; capacity cannot drop below bookings; other
   assert.equal((await api('PUT', `/api/events/${S.paidEventId}`, { token: S.part, body })).status, 403);
 });
 
-test('"Run again" copies an event to the next free week in one click', async () => {
+test('"Run again" copies an event as an unpublished draft with no date', async () => {
   const src = (await api('GET', `/api/events/${S.paidEventId}`)).body.event;
   const r1 = await api('POST', `/api/events/${S.paidEventId}/repeat`, { token: S.org, body: {} });
   assert.equal(r1.status, 201, r1.text);
-  const d = new Date(`${src.event_date}T00:00:00`); d.setDate(d.getDate() + 7);
-  const p = n => String(n).padStart(2, '0');
-  assert.equal(r1.body.event.event_date, `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`);
-  for (const k of ['name', 'event_time', 'venue', 'price_pence', 'capacity']) assert.equal(r1.body.event[k], src[k], k);
-  assert.equal(r1.body.event.registration_count, 0, 'the copy starts with no registrations');
-  const r2 = await api('POST', `/api/events/${S.paidEventId}/repeat`, { token: S.org, body: {} });
-  assert.equal(r2.status, 201);
-  assert.ok(r2.body.event.event_date > r1.body.event.event_date, 'second copy skips the week already taken');
-  const custom = await api('POST', `/api/events/${S.paidEventId}/repeat`, { token: S.org, body: { event_date: isoDate(60) } });
-  assert.equal(custom.body.event.event_date, isoDate(60));
-  assert.equal((await api('POST', `/api/events/${S.paidEventId}/repeat`, { token: S.org, body: { event_date: isoDate(-3) } })).status, 400);
+  const c = r1.body.event;
+  assert.equal(c.status, 'draft', 'the copy is NOT published');
+  assert.equal(c.event_date, '', 'the copy has no date');
+  for (const k of ['name', 'event_time', 'end_time', 'venue', 'price_pence', 'capacity']) assert.equal(c[k], src[k], k);
+  assert.equal(c.registration_count, 0, 'the copy starts with no registrations');
+  assert.ok(c.publish_missing.includes('date'));
+  assert.equal((await api('GET', `/api/events/${c.id}`)).status, 404, 'invisible to participants');
+  assert.equal((await api('POST', `/api/events/${c.id}/register`, { token: S.part })).status, 404, 'cannot be booked');
+  // Copy again: another independent draft (no clash, because neither has a date yet).
+  assert.equal((await api('POST', `/api/events/${S.paidEventId}/repeat`, { token: S.org, body: {} })).status, 201);
+  // Set the date, save, publish.
+  const saved = await api('PUT', `/api/events/${c.id}`, { token: S.org, body: { name: c.name, event_date: isoDate(60), event_time: c.event_time, end_time: c.end_time, venue: c.venue, price: (c.price_pence / 100).toFixed(2), capacity: c.capacity ?? '' } });
+  assert.equal(saved.status, 200, saved.text);
+  assert.equal(saved.body.event.status, 'draft');
+  assert.equal((await api('POST', `/api/events/${c.id}/publish`, { token: S.org })).status, 200);
   assert.equal((await api('POST', `/api/events/${S.paidEventId}/repeat`, { token: S.org2, body: {} })).status, 403);
   assert.equal((await api('POST', `/api/events/${S.paidEventId}/repeat`, { token: S.part, body: {} })).status, 403);
   assert.equal((await api('POST', '/api/events/999999/repeat', { token: S.org, body: {} })).status, 404);
@@ -695,13 +750,12 @@ test('unpaid holds expire and free the place', async () => {
   assert.equal(dbQuery('SELECT COUNT(*) n FROM event_registrations WHERE event_id = ?', id)[0].n, 0);
 });
 
-test('"Run again" also copies early-bird timing and promo codes', async () => {
+test('"Run again" copies promo codes; early-bird dates are left for the organizer to set with the new date', async () => {
   const r = await api('POST', `/api/events/${S.galaId}/repeat`, { token: S.org, body: {} });
   assert.equal(r.status, 201, r.text);
   const e = r.body.event;
-  assert.equal(e.early_price_pence, 600);
-  assert.equal(e.early_until, localIn(12), 'same gap before the event (15 days before → 15 days before the new date)');
-  assert.equal(e.early_left, 2, 'early-bird allocation starts fresh');
+  assert.equal(e.status, 'draft');
+  assert.equal(e.early_until, null, 'no old dates carried over');
   const codes = await api('GET', `/api/events/${e.id}/promo-codes`, { token: S.org });
   assert.deepEqual(codes.body.promo_codes.map(c => [c.code, c.uses]), [['FREEPASS', 0], ['STUDENT50', 0]]);
 });

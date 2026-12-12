@@ -131,7 +131,31 @@ async function startServer({ dir, geocoderUrl, env = {} }) {
 }
 
 function client(base) {
-  return async function request(method, url, { token, body, raw, headers = {} } = {}) {
+  const plusTwo = t => { const [h, m] = String(t).split(':').map(Number); return h >= 22 ? '23:59' : `${String(h + 2).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
+  /**
+   * v14: new events are saved as drafts and published separately. Most older tests are about what happens AFTER an event
+   * is live, so this client fills in an end time and publishes straight away — unless the body says `draft: true`.
+   * Events created this way keep the classic ticket engine (sale_mode 'ticket') unless the test asks for another.
+   */
+  const raw0 = request0;
+  async function request(method, url, opts = {}) {
+    const { token, body } = opts;
+    if (method === 'POST' && url === '/api/events' && body && typeof body === 'object' && !body.draft) {
+      const b = { sale_mode: 'ticket', ...body };
+      if (b.event_time && !b.end_time) b.end_time = plusTwo(b.event_time);
+      const r = await raw0(method, url, { ...opts, body: b });
+      if (r.status !== 201) return r;
+      const pub = await raw0('POST', `/api/events/${r.body.event.id}/publish`, { token });
+      if (pub.status !== 200) return pub;
+      return { ...r, body: { ...r.body, event: pub.body.event, message: 'Event published.' } };
+    }
+    if (method === 'PUT' && /^\/api\/events\/\d+$/.test(url) && body && typeof body === 'object' && body.event_time && !body.end_time) {
+      return raw0(method, url, { ...opts, body: { ...body, end_time: plusTwo(body.event_time) } });
+    }
+    return raw0(method, url, opts);
+  }
+  return request;
+  async function request0(method, url, { token, body, raw, headers = {} } = {}) {
     const h = { ...headers };
     if (token) h.Authorization = `Bearer ${token}`;
     if (body !== undefined || raw !== undefined) h['Content-Type'] = 'application/json';

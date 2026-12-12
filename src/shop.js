@@ -508,7 +508,9 @@ module.exports = function registerShop(app, ctx) {
     if (!Array.isArray(list)) return [];
     const names = ['Early bird', 'Mid bird', 'Late bird'];
     const start = `${e.event_date}T${e.event_time}`;
-    const out = list.filter(t => t && (String(t.until ?? '').trim() || String(t.percent ?? '').trim())).map((t, i) => {
+    const filled = list.filter(t => t && (String(t.until ?? '').trim() || String(t.percent ?? '').trim()));
+    if (filled.length && !e.event_date) throw new v.ValidationError('Set the event date first (Edit details), then add the early-bird stages.', 'time_tiers');
+    const out = filled.map((t, i) => {
       const nm = String(t.name || names[i]).trim() || names[i];
       const until = String(t.until || '').trim();
       if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(until)) throw new v.ValidationError(`${nm}: choose when it ends.`, 'time_tiers');
@@ -537,9 +539,9 @@ module.exports = function registerShop(app, ctx) {
     const unit = money(b.unit_price, 'unit_price', 'the price', true);
     const time = unit ? timeTiers(b.time_tiers, e) : [];
     const qtyTiers = unit ? tiers(b.qty_tiers, 'qty_tiers', 'Quantity discount', 2) : [];
-    const mode = ['group', 'members', 'none'].includes(b.community_mode) ? b.community_mode : 'group';
+    const mode = b.community_mode === 'none' ? 'none' : 'group'; // one community discount: "Together we save" (the members' reward was removed in v14)
     const volumeTiers = unit && mode === 'group' ? tiers(b.volume_tiers, 'volume_tiers', 'Together we save', 2) : [];
-    const memberPercent = unit && mode === 'members' ? intIn(b.member_percent, { field: 'member_percent', label: "Members' reward", min: 1, max: 50, optional: false }) : null;
+    const memberPercent = null;
     const paymentMode = b.payment_mode === 'collection' ? 'collection' : 'online';
     const stock = intIn(b.stock, { field: 'stock', label: 'Total available', min: 1, max: 100000 });
     const maxPer = intIn(b.max_per_person, { field: 'max_per_person', label: 'Maximum per person', min: 1, max: 1000 });

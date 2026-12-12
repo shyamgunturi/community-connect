@@ -373,8 +373,22 @@ const migrations = [
     addColumn(db, 'product_orders', 'topup_pence', 'INTEGER NOT NULL DEFAULT 0'); // group-discount top-ups already given as credits
     addColumn(db, 'product_orders', 'promo_code', 'TEXT');
     addColumn(db, 'product_orders', 'promo_percent', 'INTEGER NOT NULL DEFAULT 0');
+  },
+  // 12 — v13 → v14: events have an end time; events start as drafts and are published separately
+  db => {
+    addColumn(db, 'events', 'end_time', 'TEXT');
+    addColumn(db, 'events', 'published_at', 'TEXT');
+    fillEndTimes(db);
+    db.exec("UPDATE events SET published_at = created_at WHERE status IN ('published', 'cancelled') AND published_at IS NULL");
   }
 ];
+
+/** Events created before end times existed (and the demo data) end 2 hours after they start, or at 23:59. Drafts are left alone. */
+function fillEndTimes(db) {
+  db.exec(`UPDATE events SET end_time = CASE WHEN event_time >= '21:59' THEN '23:59' ELSE strftime('%H:%M', '2000-01-01 ' || event_time, '+2 hours') END
+    WHERE end_time IS NULL AND status <> 'draft' AND event_time <> ''`);
+  db.exec("UPDATE events SET published_at = created_at WHERE status IN ('published', 'cancelled') AND published_at IS NULL");
+}
 
 /** Fills in the commission split for paid tickets that don't have it yet (fee rate = PLATFORM_FEE_PERCENT at that moment). */
 function ensureFees(db, percent) {
@@ -590,6 +604,7 @@ function openDatabase(config) {
   migrate(db);
   seed(db, config);
   if (config.seedDemoData) refreshDemoExtras(db, config.platformFeePercent ?? 10);
+  fillEndTimes(db);
   ensureAdmin(db, config);
   ensureFees(db, config.platformFeePercent ?? 10);
   return db;
@@ -735,13 +750,13 @@ const DEMO_SHOP = [
     desc: 'Our friendly winter 5K for every pace. Order as many finisher medals as you like: one for you, and extras for family and friends who cheer you on.',
     product: { name: 'Winter 5K Finisher Medal', unit_label: 'medal', images: ['/images/product-medal.svg'],
       details: 'A solid metal finisher medal, 6 cm across, with a teal ribbon and the Winter Run 2026 design. Collect your medals at the finish line by showing your QR code.',
-      unit: 600, stages: [['Early bird', 5, 25], ['Mid bird', 10, 15], ['Late bird', 13, 5]], mode: 'members', member: 10, reward: 'credits', qty: [{ min: 2, percent: 10 }, { min: 4, percent: 20 }], volume: [{ min: 50, percent: 10 }, { min: 100, percent: 15 }],
+      unit: 600, stages: [['Early bird', 5, 25], ['Mid bird', 10, 15], ['Late bird', 13, 5]], mode: 'group', reward: 'price', qty: [{ min: 2, percent: 10 }, { min: 4, percent: 20 }], volume: [{ min: 50, percent: 10 }, { min: 100, percent: 15 }],
       stock: 300, max: 6, orders: [1, 2, 1, 4, 3, 1, 2, 6, 1, 2, 3, 1, 2, 1, 4, 2, 1, 3, 2, 1, 5, 2, 3, 1, 4, 2] } },
   { community: 'Faith & Fellowship', name: 'Christmas Gift Bag Collection', days: 20, time: '11:00', venue: "St Mary's Community Hall, Middlesbrough",
     desc: 'Order Christmas gift bags for your family, neighbours or someone who needs a little cheer. Bring your QR code to the hall and collect your bags.',
     product: { name: 'Christmas Gift Bag', unit_label: 'bag', images: ['/images/product-giftbag.svg'],
       details: 'A festive gift bag with a hot chocolate sachet, a small candle, a Christmas card and seasonal treats. Every bag is packed by our volunteers.',
-      unit: 400, stages: [['Early bird', 8, 15], ['Mid bird', 15, 5]], mode: 'members', member: 5, reward: 'price', qty: [{ min: 3, percent: 10 }, { min: 5, percent: 15 }], volume: [{ min: 20, percent: 10 }, { min: 40, percent: 20 }],
+      unit: 400, stages: [['Early bird', 8, 15], ['Mid bird', 15, 5]], mode: 'group', reward: 'price', qty: [{ min: 3, percent: 10 }, { min: 5, percent: 15 }], volume: [{ min: 20, percent: 10 }, { min: 40, percent: 20 }],
       stock: 80, max: 5, orders: [3, 1, 1, 2, 3, 1, 2, 1] } },
   // A clean event for a live class demo: 50 chocolates, no orders yet, milestones everyone can watch fill up.
   { community: 'Teesside Tech Collective', name: 'Class Chocolate Event (50 chocolates)', days: 7, time: '11:00', venue: 'Teesside University, Middlesbrough',
@@ -754,7 +769,7 @@ const DEMO_SHOP = [
   { community: 'Creative Makers Circle', name: 'Craft Kit Night', days: 9, time: '18:30', venue: 'Stockton Central Library',
     desc: 'Order your craft kits in advance and make something together on the night.',
     product: { name: 'Winter Craft Kit', unit_label: 'kit', images: [], details: 'Everything to make a felt winter decoration: felt, thread, needle, buttons and a pattern card.',
-      unit: 500, stages: [['Early bird', 3, 20], ['Mid bird', 6, 10]], mode: 'members', member: 10, reward: 'price', qty: [{ min: 2, percent: 10 }], volume: [],
+      unit: 500, stages: [['Early bird', 3, 20], ['Mid bird', 6, 10]], mode: 'group', reward: 'price', qty: [{ min: 2, percent: 10 }], volume: [{ min: 10, percent: 10 }, { min: 20, percent: 15 }],
       stock: 40, max: 4, orders: [1, 2, 1] } },
   { community: 'Community Hands', name: 'Tree Planting Day', days: 12, time: '10:00', venue: 'Yarm riverside',
     desc: 'Order tree saplings for the riverside. Every sapling ordered gets planted by our volunteers on the day.',
@@ -764,7 +779,7 @@ const DEMO_SHOP = [
   { community: 'Tyneside Book & Coffee Club', name: 'Book Swap & Coffee Morning', days: 10, time: '10:30', venue: 'Grey Street café, Newcastle',
     desc: 'Pre-order coffee vouchers for the morning and pick them up with your QR code.',
     product: { name: 'Coffee voucher', unit_label: 'voucher', images: [], details: 'One hot drink of your choice at the café on the morning.',
-      unit: 300, stages: [['Early bird', 4, 20]], mode: 'members', member: 10, reward: 'credits', qty: [{ min: 3, percent: 10 }], volume: [],
+      unit: 300, stages: [['Early bird', 4, 20]], mode: 'group', reward: 'price', qty: [{ min: 3, percent: 10 }], volume: [{ min: 10, percent: 10 }, { min: 20, percent: 15 }],
       stock: 60, max: 6, orders: [2, 1] } },
   { community: 'Leeds Board Gamers', name: 'Dice Night', days: 8, time: '19:00', venue: 'Leeds city centre hall',
     desc: 'Order a club dice set and collect it at games night.',
@@ -774,7 +789,7 @@ const DEMO_SHOP = [
   { community: 'Durham Photo Walks', name: 'Photo Print Collection', days: 14, time: '14:00', venue: 'Durham Market Place',
     desc: 'Order prints of the best photos from our walks and collect them at the market.',
     product: { name: 'A4 photo print', unit_label: 'print', images: [], details: 'A4 print on matte photo paper of a photo of your choice from the club gallery.',
-      unit: 400, stages: [['Early bird', 5, 20], ['Mid bird', 10, 10]], mode: 'members', member: 5, reward: 'price', qty: [{ min: 3, percent: 10 }], volume: [],
+      unit: 400, stages: [['Early bird', 5, 20], ['Mid bird', 10, 10]], mode: 'group', reward: 'price', qty: [{ min: 3, percent: 10 }], volume: [{ min: 10, percent: 10 }, { min: 20, percent: 15 }],
       stock: 80, max: 8, orders: [3, 1] } }
 ];
 
@@ -907,6 +922,7 @@ function refreshDemoExtras(db, feePercent = 10) {
     // ends at 23:59 tomorrow, so there is always a live countdown of at least 3 hours
     db.prepare('UPDATE events SET flash_percent = 40, flash_until = ? WHERE id = ?').run(`${isoDate(1)}T23:59`, book.id);
   }
+  fillEndTimes(db);
 }
 
 module.exports = { openDatabase, migrate, ensureCodes, refreshDemoExtras, ensureFees, ensureAdmin };

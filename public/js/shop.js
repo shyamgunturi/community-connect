@@ -51,7 +51,7 @@
           <p class="shop-details">${esc(p.details || e.description || '')}</p>
           ${p.details && e.description && e.description !== p.details ? `<p class="shop-about"><b>About the event:</b> ${esc(e.description)}</p>` : ''}
           <ul class="shop-facts">
-            <li>📅 <b>${esc(formatDate(e.event_date))}</b> at ${esc(e.event_time)}</li>
+            <li>📅 <b>${esc(formatDate(e.event_date))}</b> at ${esc(e.time_range || e.event_time)}</li>
             <li>📍 ${esc(e.venue)}</li>
             <li>${p.is_ticket ? '🎟️' : '🛍️'} ${st.left != null ? `<b>${st.left}</b> of ${st.stock} left` : 'Plenty available'}${p.max_per_person ? ` · up to ${p.max_per_person} per person` : ''}</li>
             <li>${!p.unit_pence ? '🎉 <b>Free</b> — just reserve your place' : p.payment_mode === 'online' ? '💳 <b>Pay by card</b> when you order — your QR code is ready straight away' : '💷 Reserve now, <b>pay when you collect</b> at the event'}</li>
@@ -132,7 +132,7 @@
     }).join('');
     return `<section class="shop-timeline" aria-labelledby="tlTitle">
       <h2 id="tlTitle"><span class="deal-step-inline">1</span> ⏰ The earlier you order, the more you save</h2>
-      <ol class="tl">${cells}<li class="tl-stage tl-event"><span class="tl-dot" aria-hidden="true"></span><b class="tl-name">🎉 Event day</b><small class="tl-when">${esc(formatDate(e.event_date))} · ${esc(e.event_time)}</small><span class="tl-off">Collect &amp; pay</span></li></ol>
+      <ol class="tl">${cells}<li class="tl-stage tl-event"><span class="tl-dot" aria-hidden="true"></span><b class="tl-name">🎉 Event day</b><small class="tl-when">${esc(formatDate(e.event_date))} · ${esc(e.time_range || e.event_time)}</small><span class="tl-off">Collect &amp; pay</span></li></ol>
       ${mine && mine.stage ? `<p class="deal-yes">✓ Your order keeps the ${esc(mine.stage)} discount (${mine.time_percent}% off), even after it ends.</p>` : cur ? `<p class="muted">Order now to lock in <b>${cur.percent}% off</b>.</p>` : ''}
     </section>`;
   }
@@ -230,7 +230,7 @@
     return `<div class="qr-ticket order-ticket${o.status === 'collected' ? ' is-used' : ''}" id="orderCard">
       <div class="qr-ticket-code">${CC.qrSvg(o.code)}${o.status === 'collected' ? '<span class="qr-stamp">✓ Collected</span>' : ''}</div>
       <div class="qr-ticket-info">
-        <small>${esc(e.name)} · ${esc(formatDate(e.event_date))} ${esc(e.event_time)}</small>
+        <small>${esc(e.name)} · ${esc(formatDate(e.event_date))} ${esc(e.time_range || e.event_time)}</small>
         <strong class="order-qty">${o.quantity} × ${esc(p.name)}</strong>
         <span>${!o.total_pence ? '<b>Free</b>' : `${o.status === 'reserved' ? 'To pay at collection' : 'Paid'}: <b>${money(o.total_pence)}</b>`}${o.topup_pence ? ` <span class="save-pill credit-pill">💳 ${money(o.topup_pence)} back (group discount)</span>` : ''}${o.saving_pence > 0 ? ` <span class="save-pill">you save ${money(o.saving_pence)}</span>` : ''}${o.credits_pence > 0 ? ` <span class="save-pill credit-pill">💳 ${o.status === 'collected' ? 'earned' : 'earn'} ${money(o.credits_pence)} credits</span>` : ''}</span>
         <span>⌖ ${esc(e.venue)}</span>

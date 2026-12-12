@@ -13,7 +13,8 @@
   function eventTimes(e) {
     const [y, mo, d] = e.event_date.split('-').map(Number);
     const [h, mi] = e.event_time.split(':').map(Number);
-    const end = new Date(Date.UTC(y, mo - 1, d, h + 2, mi));
+    const [eh, emi] = e.end_time ? e.end_time.split(':').map(Number) : [h + 2, mi]; // the organizer's end time (older events: 2 hours)
+    const end = new Date(Date.UTC(y, mo - 1, d, eh, emi));
     const f = (Y, M, D, H, Mi) => `${Y}${pad(M)}${pad(D)}T${pad(H)}${pad(Mi)}00`;
     return { start: f(y, mo, d, h, mi), end: f(end.getUTCFullYear(), end.getUTCMonth() + 1, end.getUTCDate(), end.getUTCHours(), end.getUTCMinutes()) };
   }
@@ -106,7 +107,7 @@
   function saveTickets(events, user) {
     if (!user) return;
     const keep = (events || []).filter(e => !e.is_past && !e.is_cancelled && e.my_ticket && e.my_ticket.ticket_code)
-      .map(e => ({ id: e.id, name: e.name, community_name: e.community_name, community_town: e.community_town, event_date: e.event_date, event_time: e.event_time,
+      .map(e => ({ id: e.id, name: e.name, community_name: e.community_name, community_town: e.community_town, event_date: e.event_date, event_time: e.event_time, end_time: e.end_time,
         venue: e.venue, description: '', ticket: { code: e.my_ticket.ticket_code, type: e.my_ticket.ticket_type, amount: e.my_ticket.amount_pence, checked_in: e.my_ticket.checked_in },
         under_review: !!e.under_review }));
     try { localStorage.setItem(TKEY, JSON.stringify({ user: { id: user.id, name: user.name }, saved_at: new Date().toISOString(), events: keep })); } catch { /* storage full or off */ }

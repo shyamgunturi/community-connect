@@ -12,7 +12,7 @@
     const { day, month } = dateParts(e.event_date);
     return `<article class="me-ticket">
       <div class="me-date" aria-hidden="true"><b>${esc(day)}</b><small>${esc(month)}</small></div>
-      <div class="me-ticket-body"><strong><a href="event.html?id=${e.id}">${esc(e.name)}</a></strong><small>${esc(formatDate(e.event_date))} · ${esc(e.event_time)} · ${esc(e.venue)}</small></div>
+      <div class="me-ticket-body"><strong><a href="event.html?id=${e.id}">${esc(e.name)}</a></strong><small>${esc(formatDate(e.event_date))} · ${esc(e.time_range || e.event_time)} · ${esc(e.venue)}</small></div>
       ${e.my_ticket && e.my_ticket.payment_status === 'pending'
         ? `<a class="outline-btn" href="event.html?id=${e.id}">Finish paying</a>`
         : `<a class="primary-btn" href="going.html?event=${e.id}">🎟 Ticket</a>`}
@@ -27,7 +27,7 @@
 
   const pickCard = e => `<a class="me-pick" href="event.html?id=${e.id}">
       ${photo(e.image_url || e.community_image_url, e.name, 'me-pick-photo')}
-      <span><small>${esc(formatDate(e.event_date, { short: true }))} · ${esc(e.event_time)}</small><strong>${esc(e.name)}</strong>
+      <span><small>${esc(formatDate(e.event_date, { short: true }))} · ${esc(e.time_range || e.event_time)}</small><strong>${esc(e.name)}</strong>
         <em>${esc((e.reasons || [])[0] || e.community_name)}</em><b>${e.product ? `${esc(money(e.product.now_pence))} each` : e.price_pence ? esc(money(e.current_price_pence)) : 'Free'}</b></span>
     </a>`;
 
@@ -65,7 +65,7 @@
       ${next ? `<section class="me-next">
         ${photo(next.image_url || next.community_image_url, next.name, 'me-next-photo')}
         <div><p class="eyebrow">YOUR NEXT EVENT</p><h2>${esc(next.name)}</h2>
-          <p class="big-fact">📅 ${esc(formatDate(next.event_date))} at ${esc(next.event_time)}</p><p class="big-fact">📍 ${esc(next.venue)}</p>
+          <p class="big-fact">📅 ${esc(formatDate(next.event_date))} at ${esc(next.time_range || next.event_time)}</p><p class="big-fact">📍 ${esc(next.venue)}</p>
           <div class="detail-actions"><button class="primary-btn" type="button" id="nextTicket">🎟 Show my ticket</button><a class="outline-btn" href="going.html?event=${next.id}">Details</a></div></div>
       </section>` : ''}
 

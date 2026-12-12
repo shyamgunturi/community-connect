@@ -75,7 +75,8 @@ function makePng(file, w, h) {
     });
     assert.ok(r.o <= 1, `horizontal overflow ${r.o}px on ${r.url}: ${r.culprits.join(', ')}`);
   };
-  const eventIdByName = async name => (await (await fetch(BASE + '/api/events/public')).json()).events.find(e => e.name === name).id;
+  // Read from the database, so drafts (which are not public) can be found too.
+  const eventIdByName = async name => { const db = new Database(path.join(dir, 'test.sqlite')); try { return db.prepare('SELECT id FROM events WHERE name = ? ORDER BY id DESC LIMIT 1').get(name).id; } finally { db.close(); } };
   const payByCard = async (number = '4242 4242 4242 4242') => {
     await page.waitForURL(/checkout\.html/);
     await page.waitForSelector('#payBtn:has-text("Pay £")');
@@ -214,27 +215,48 @@ function makePng(file, w, h) {
     await page.fill('#eventName', 'Intro to JavaScript');
     await page.fill('#eventDate', '2020-01-01');
     await page.fill('#eventTime', '18:30');
+    await page.fill('#eventEndTime', '20:30');
     await page.fill('#eventVenue', 'Linthorpe Library');
+    assert.equal(await page.textContent('#eventSubmit'), 'Save', 'the button saves; it does not publish');
     await page.click('#eventSubmit');
     await page.waitForFunction(() => /cannot be in the past/.test(document.getElementById('eventMessage').textContent));
     assert.match(await page.getAttribute('#eventDate', 'class') || '', /field-error/);
   });
-  await step('publish event → "What do people get?" → a £5 ticket, paid by card; it appears in My events', async () => {
+  await step('save → back to My events as an unpublished draft → say what people get (£5 ticket) → switch to Published', async () => {
     await page.fill('#eventDate', isoDate(7));
     await page.fill('#eventDescription', 'Bring a laptop. Tea provided.');
     await page.click('#eventSubmit');
+    // Saving goes back to the event summary, not to a new form.
+    await page.waitForSelector('#organizerEventsPanel:not(.hidden)');
+    const item = page.locator('#organizerEventList .manage-item', { hasText: 'Intro to JavaScript' });
+    await item.waitFor();
+    assert.match(await item.textContent(), /Draft · only you can see it/);
+    assert.match(await item.textContent(), /To publish, add: what people get/);
+    assert.match(await item.textContent(), /18:30–20:30/);
+    assert.equal(await item.locator('[data-publish]').isDisabled(), true, 'cannot publish until it is complete');
+    const id = await eventIdByName('Intro to JavaScript');
+    assert.equal(await page.evaluate(async i => (await fetch(`/api/events/${i}`)).status, id), 404, 'a visitor without the organizer login cannot open a draft');
+    assert.equal(await page.evaluate(async i => (await (await fetch('/api/events/public')).json()).events.some(e => e.id === i), id), false, 'not listed for participants');
+    await item.locator('[data-product]').click();
     await page.waitForSelector('#productPanel:not(.hidden)');
-    assert.match(await page.textContent('#productIntro'), /Step 2 of 2/);
     await page.check('input[name=item_kind][value=ticket]');
     assert.equal(await page.inputValue('#prodName'), 'Ticket');
     assert.equal(await page.inputValue('#prodMax'), '1');
     assert.equal(await page.isChecked('input[name=payment_mode][value=online]'), true, 'pay by card is the default');
+    assert.equal(await page.locator('input[name=community_mode]').count(), 2, 'one group discount: on or off');
     await page.fill('#prodPrice', '5');
     await page.fill('#prodStock', '20');
     await shot('04a-what-people-get');
     await page.click('#productSubmit');
     await page.waitForSelector('#organizerEventsPanel:not(.hidden)');
-    await page.waitForFunction(() => /Intro to JavaScript[\s\S]*Ticket/.test(document.getElementById('organizerEventList').textContent));
+    await page.waitForFunction(() => /Intro to JavaScript[\s\S]*Ready to publish/.test(document.getElementById('organizerEventList').textContent));
+    const sw = page.locator('#organizerEventList .manage-item', { hasText: 'Intro to JavaScript' }).locator('.publish-switch');
+    assert.equal(await sw.locator('[data-publish]').isDisabled(), false);
+    await shot('04b-draft-ready-to-publish');
+    await sw.click();
+    await page.waitForFunction(() => /is published/.test(document.getElementById('toast').textContent));
+    await page.waitForFunction(() => /Intro to JavaScript[\s\S]*● Published/.test(document.getElementById('organizerEventList').textContent));
+    assert.equal(await page.evaluate(async i => (await (await fetch('/api/events/public')).json()).events.some(e => e.id === i), id), true, 'now visible to everyone');
     await shot('04-organizer-events');
   });
   await step('organizer sees only organizer menus and cannot use the participant space', async () => {
@@ -249,7 +271,7 @@ function makePng(file, w, h) {
     await page.click('#logoutBtn');
     await page.click('header .top-nav a[data-nav=events]');
     await page.waitForFunction(() => /Intro to JavaScript/.test(document.getElementById('publicEvents').textContent));
-    assert.match(await page.textContent('#communityGrid'), /Linthorpe Coders/);
+    await page.waitForFunction(() => /Linthorpe Coders/.test(document.getElementById('communityGrid').textContent), null, { timeout: 15000 });
   });
 
   console.log('\nTest B — participant (UI)');
@@ -451,24 +473,36 @@ function makePng(file, w, h) {
     assert.match(csv.split('\n')[0], /Event.*Registered.*Attended.*Revenue/);
     assert.ok(csv.split('\n').length >= 16);
   });
-  await step('"Run again" schedules a past event for next week in one click', async () => {
+  await step('"Run again" copies a past event as an unpublished draft with no date, opened for editing', async () => {
     await page.click('[data-panel=organizerEventsPanel]');
     const item = page.locator('#organizerEventList .manage-item', { hasText: 'October Book Night' }).first();
     await item.locator('[data-repeat]').click();
-    await page.waitForFunction(() => /is scheduled again for/.test(document.getElementById('toast').textContent));
-    const upcoming = page.locator('#organizerEventList .manage-item:not(.is-past)', { hasText: 'October Book Night' });
+    await page.waitForSelector('#createEventPanel:not(.hidden)');
+    assert.match(await page.textContent('#eventFormTitle'), /Edit draft/);
+    assert.equal(await page.inputValue('#eventDate'), '', 'no date on the copy');
+    assert.equal(await page.inputValue('#eventName'), 'October Book Night');
+    assert.match(await page.inputValue('#eventEndTime'), /^\d\d:\d\d$/, 'end time copied');
+    await page.fill('#eventDate', isoDate(10));
+    await page.click('#eventSubmit');
+    await page.waitForSelector('#organizerEventsPanel:not(.hidden)');
+    const copy = page.locator('#organizerEventList .manage-item.is-draft', { hasText: 'October Book Night' });
+    await copy.waitFor();
+    assert.equal(await copy.count(), 1);
+    assert.match(await copy.textContent(), /Draft · only you can see it/);
+    await copy.locator('.publish-switch').click();
+    await page.waitForFunction(() => /is published/.test(document.getElementById('toast').textContent));
+    const upcoming = page.locator('#organizerEventList .manage-item:not(.is-past):not(.is-draft)', { hasText: 'October Book Night' });
     await upcoming.first().waitFor();
-    assert.equal(await upcoming.count(), 1);
-    assert.match(await upcoming.textContent(), /0\/20 booked · £3/);
+    assert.match(await upcoming.first().textContent(), /0\/20 booked · £3/);
   });
-  await step('edit an upcoming event', async () => {
-    await page.locator('#organizerEventList .manage-item:not(.is-past)', { hasText: 'October Book Night' }).locator('[data-edit-event]').click();
+  await step('edit an upcoming event: Save goes back to My events', async () => {
+    await page.locator('#organizerEventList .manage-item:not(.is-past):not(.is-draft)', { hasText: 'October Book Night' }).locator('[data-edit-event]').click();
     assert.match(await page.textContent('#eventFormTitle'), /Edit/);
     await page.fill('#eventVenue', 'Newcastle City Library');
     await page.click('#eventSubmit');
-    await page.waitForFunction(() => /has been updated/.test(document.getElementById('eventMessage').textContent));
-    await page.click('[data-panel=organizerEventsPanel]');
-    assert.match(await page.textContent('#organizerEventList'), /Newcastle City Library/);
+    await page.waitForSelector('#organizerEventsPanel:not(.hidden)');
+    await page.waitForFunction(() => /Newcastle City Library/.test(document.getElementById('organizerEventList').textContent));
+    assert.match(await page.textContent('#toast'), /Changes saved/);
   });
   await step('record attendance for a past event (Priya attended)', async () => {
     // Priya registered for a past demo event (set directly, as if she booked before it happened).
@@ -511,8 +545,11 @@ function makePng(file, w, h) {
     await page.fill('#eventName', 'Hack Night');
     await page.fill('#eventDate', isoDate(14));
     await page.fill('#eventTime', '18:00');
+    await page.fill('#eventEndTime', '21:00');
     await page.fill('#eventVenue', 'Studio 2');
     await page.click('#eventSubmit');
+    await page.waitForSelector('#organizerEventsPanel:not(.hidden)');
+    await page.locator('#organizerEventList .manage-item', { hasText: 'Hack Night' }).locator('[data-product]').click();
     await page.waitForSelector('#productPanel:not(.hidden)');
     await page.check('input[name=item_kind][value=ticket]');
     await page.fill('#prodPrice', '10');
@@ -538,6 +575,9 @@ function makePng(file, w, h) {
     await page.click('#promoCreate button');
     await page.waitForSelector('#promoContent td:has-text("STUDENT20")');
     await shot('17-promo-codes');
+    await page.click('[data-panel=organizerEventsPanel]');
+    await page.locator('#organizerEventList .manage-item', { hasText: 'Hack Night' }).locator('.publish-switch').click();
+    await page.waitForFunction(() => /is published/.test(document.getElementById('toast').textContent));
   });
   await step('visitor sees the early-bird timeline with a countdown on the event page and card', async () => {
     await page.click('#logoutBtn');
