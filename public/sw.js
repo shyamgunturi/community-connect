@@ -5,7 +5,7 @@
  * - With no connection and no saved copy, pages fall back to offline.html, which links to My tickets.
  */
 'use strict';
-const VERSION = 'cc-v12-1';
+const VERSION = 'cc-v13-1';
 const SHELL = [
   '/', '/index.html', '/event.html', '/community.html', '/tickets.html', '/offline.html', '/me.html', '/my-community.html', '/going.html',
   '/styles.css', '/detail-pages.css', '/v5.css', '/v7.css', '/v8.css',

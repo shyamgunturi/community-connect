@@ -329,7 +329,25 @@ function createApp({ db, config }) {
       ...(userId != null && e.owner_id === userId ? { attended_count: e.attended_count ?? 0, revenue_pence: e.revenue_pence ?? 0, early_sold: e.early_sold ?? 0, promo_count: e.promo_count ?? 0, checked_in_count: e.checked_in_count ?? 0 } : {})
     };
   }
-  const shapeEvent = (e, userId) => shapeEventWithBadges(e, userId);
+  /**
+   * One kind of event: for an event that sells an item, the viewer's order IS their ticket — its QR code, quantity
+   * and payment — so My page, My tickets, the "You're going" page and the scanner treat tickets and products the same.
+   */
+  const myOrderStmt = db.prepare("SELECT * FROM product_orders WHERE event_id = ? AND user_id = ? AND status IN ('reserved', 'paid', 'collected')");
+  const shapeEvent = (e, userId) => {
+    const out = shapeEventWithBadges(e, userId);
+    if (e.sale_mode !== 'product' || userId == null) return out;
+    const o = myOrderStmt.get(e.id, userId);
+    out.registered = !!o;
+    out.my_order_quantity = o ? o.quantity : 0;
+    out.my_ticket = o ? {
+      payment_status: o.status === 'reserved' ? 'reserved' : (o.amount_pence || 0) > 0 ? 'paid' : 'free',
+      ticket_type: 'order', amount_pence: o.amount_pence || 0, quantity: o.quantity, ticket_code: o.code,
+      unit_label: out.product ? out.product.unit_label : 'item', item_name: out.product ? out.product.name : '',
+      checked_in: o.status === 'collected', checked_in_at: o.collected_at || null
+    } : null;
+    return out;
+  };
   function shapeEventWithBadges(e, userId) {
     const x = shapeEventBase(e, userId);
     x.badges = badgesFor(e, x);
@@ -342,7 +360,7 @@ function createApp({ db, config }) {
     return c;
   }
   // One-product events (chocolates, medals, gift bags): routes and the product summary used on event cards.
-  const productSummary = require('./shop')(app, { db, v, HttpError, requireAuth, optionalAuth, requireRole, notify, today, now });
+  const productSummary = require('./shop')(app, { db, v, HttpError, requireAuth, optionalAuth, requireRole, notify, today, now, config, wrap, siteUrl, stripeRequest });
 
   function loadEvent(id, uid) {
     const e = db.prepare(`${EVENT_SELECT} WHERE e.id = ?`).get(...eventParams(uid), id);
@@ -1382,6 +1400,7 @@ function createApp({ db, config }) {
     db.transaction(() => {
       db.prepare("UPDATE events SET status = 'cancelled', cancelled_at = datetime('now'), cancel_reason = ?, featured = 0, flash_percent = NULL, flash_until = NULL WHERE id = ?").run(reason || null, id);
       returnTicketCredits('r.event_id = ?', [id], 'Credits returned (event cancelled)');
+      db.prepare("UPDATE product_orders SET status = 'cancelled', updated_at = datetime('now') WHERE event_id = ? AND status <> 'collected'").run(id);
       db.prepare("DELETE FROM event_registrations WHERE event_id = ? AND payment_status = 'pending'").run(id);
       db.prepare(`UPDATE event_registrations SET payment_status = 'refunded', refunded_at = datetime('now'), platform_fee_pence = 0, organizer_net_pence = 0
         WHERE event_id = ? AND payment_status = 'paid'`).run(id);
@@ -1648,8 +1667,11 @@ function createApp({ db, config }) {
   });
 
   app.get('/api/participant/events', requireAuth, requireRole('participant'), (req, res) => {
-    const rows = db.prepare(`${EVENT_SELECT} JOIN event_registrations rr ON rr.event_id = e.id AND rr.user_id = ? ORDER BY e.event_date, e.event_time`)
-      .all(...eventParams(req.user.id), req.user.id);
+    // Old-style tickets, and orders for one-item events (their order is their ticket).
+    const rows = db.prepare(`${EVENT_SELECT} WHERE (e.sale_mode <> 'product' AND EXISTS (SELECT 1 FROM event_registrations rr WHERE rr.event_id = e.id AND rr.user_id = ?))
+        OR (e.sale_mode = 'product' AND EXISTS (SELECT 1 FROM product_orders po WHERE po.event_id = e.id AND po.user_id = ? AND po.status IN ('reserved', 'paid', 'collected')))
+      ORDER BY e.event_date, e.event_time`)
+      .all(...eventParams(req.user.id), req.user.id, req.user.id);
     const events = rows.map(e => shapeEvent(e, req.user.id)).filter(e => e.registered);
     // Upcoming first (soonest first), then past events (most recent first).
     events.sort((a, b) => (a.is_past - b.is_past) || (a.is_past ? (b.event_date + b.event_time).localeCompare(a.event_date + a.event_time) : 0));

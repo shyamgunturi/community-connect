@@ -238,7 +238,7 @@
 
   const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
   const money = pence => gbp.format((pence || 0) / 100).replace(/\.00$/, '');
-  const ticketLabel = t => ({ early_bird: 'Early bird', standard: 'Standard', free: 'Free', flash_sale: 'Flash sale', order: 'Order' }[t] || 'Ticket');
+  const ticketLabel = t => ({ early_bird: 'Early bird', standard: 'Standard', free: 'Free', flash_sale: 'Flash sale', order: 'Order' }[t] || (/×/.test(String(t || '')) ? t : 'Ticket'));
 
   /**
    * Live countdowns. Any element with data-countdown="YYYY-MM-DDTHH:MM" (UK local time) ticks every second.

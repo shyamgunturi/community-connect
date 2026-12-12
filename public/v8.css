@@ -360,3 +360,21 @@ li.is-next .step-num{background:var(--teal);color:#fff}
 .my-bar{position:static}
 #credits,#communities,#tickets,#ordersList{scroll-margin-top:110px}
 @media (max-width:760px){.my-bar-inner{flex-wrap:wrap;overflow:visible;padding:8px 12px;gap:6px}.mb-label{width:100%}}
+/* v13: how paying works on the event page */
+.pay-banner{display:flex;gap:12px;align-items:flex-start;margin:16px 30px 0;padding:14px 18px;border-radius:16px;background:#f2faf8;border:1px solid #cfe6df}
+.pay-banner span{font-size:1.8rem;line-height:1}.pay-banner strong{display:block;color:#143f3a;margin-bottom:2px}
+.pay-banner.collection{background:#fff8ec;border-color:#f3d7ad}
+@media (max-width:860px){.pay-banner{margin-left:16px;margin-right:16px}}
+.order-paid{font-size:1.25rem;color:#11683a;margin:6px 0}
+.money-split{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.money-split>div{background:#fff;border:1px solid #e3ece9;border-radius:12px;padding:12px}
+.money-split b{display:block;font-size:1.3rem;color:#143f3a}.money-split small{color:#52625f}
+.money-split .is-total{border-color:#176b62;background:#f2faf8}
+.org-landing{background:linear-gradient(135deg,#f2faf8,#fffaf3);border:1px solid #dcebe7;border-radius:22px;padding:30px 32px;margin:18px 0}
+.org-landing h3{font-size:1.8rem;margin:4px 0 8px;color:#143f3a}.org-landing-lead{font-size:1.08rem;color:#40524f;margin:0 0 18px}
+.org-landing-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px}
+.org-landing-grid div{background:#fff;border:1px solid #e3ece9;border-radius:16px;padding:16px;display:grid;gap:6px}
+.org-landing-grid span{font-size:1.8rem}.org-landing-grid small{color:#52625f;line-height:1.45}
+@media (max-width:900px){.org-landing-grid{grid-template-columns:1fr 1fr}}@media (max-width:560px){.org-landing{padding:20px 16px}.org-landing-grid{grid-template-columns:1fr}}
+.shop-about{color:#40524f;line-height:1.6}.shop-countdown{margin:10px 30px 0}@media (max-width:860px){.shop-countdown{margin:10px 16px 0}}
+.promo-form{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px;max-width:520px}.promo-form label{font-weight:700}.promo-form input{width:160px}#promoMsg.ok{color:#11683a;font-weight:700}#promoMsg.error{color:#a12a20}

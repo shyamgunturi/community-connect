@@ -53,7 +53,7 @@ function makePng(file, w, h) {
 (async () => {
   const geo = await startFakeGeocoder();
   const dir = tempDir();
-  const srv = await startServer({ dir, geocoderUrl: geo.url });
+  const srv = await startServer({ dir, geocoderUrl: geo.url, env: { UNIFY_DEMO_TICKETS: '0' } });
   const BASE = srv.base;
   const photoFile = path.join(dir, 'wide-photo.png');
   makePng(photoFile, 1200, 500);
@@ -166,12 +166,14 @@ function makePng(file, w, h) {
   });
 
   console.log('\nTest A — organizer (UI)');
-  await step('organizer preview requires an account to publish', async () => {
+  await step('logged out, "For organizers" explains what you can do and asks you to sign up (no greyed-out forms)', async () => {
     assert.equal(await page.$$eval('header .top-nav a', a => a.map(x => x.textContent).join('|')), 'Home|Explore|Events|For organizers', 'visitor menu');
     await page.click('header .top-nav a[data-nav=organizer]');
-    await page.waitForSelector('#organizerPreviewBanner:not(.hidden)');
-    assert.ok(await page.isDisabled('#communityName'));
-    await page.click('#communitySubmit');
+    await page.waitForSelector('#orgLanding:not(.hidden)');
+    assert.ok(await page.isHidden('#organizerView .organizer-layout'), 'no forms until you have an organizer account');
+    assert.match(await page.textContent('#orgLanding'), /Create your community[\s\S]*Sell tickets or a product[\s\S]*Get paid online[\s\S]*Scan QR codes/);
+    await shot('02b-organizer-landing');
+    await page.click('#orgLandingRegister');
     await page.waitForSelector('#authModal:not(.hidden)');
     assert.equal(await page.isChecked('input[name=authRole][value=organizer]'), true);
   });
@@ -217,15 +219,22 @@ function makePng(file, w, h) {
     await page.waitForFunction(() => /cannot be in the past/.test(document.getElementById('eventMessage').textContent));
     assert.match(await page.getAttribute('#eventDate', 'class') || '', /field-error/);
   });
-  await step('publish event; it appears in My events', async () => {
+  await step('publish event → "What do people get?" → a £5 ticket, paid by card; it appears in My events', async () => {
     await page.fill('#eventDate', isoDate(7));
     await page.fill('#eventDescription', 'Bring a laptop. Tea provided.');
-    await page.fill('#eventPrice', '5');
-    await page.fill('#eventCapacity', '20');
     await page.click('#eventSubmit');
-    await page.waitForFunction(() => /listed in public events/.test(document.getElementById('eventMessage').textContent));
-    await page.click('[data-panel=organizerEventsPanel]');
-    assert.match(await page.textContent('#organizerEventList'), /Intro to JavaScript[\s\S]*0\/20 booked · £5/);
+    await page.waitForSelector('#productPanel:not(.hidden)');
+    assert.match(await page.textContent('#productIntro'), /Step 2 of 2/);
+    await page.check('input[name=item_kind][value=ticket]');
+    assert.equal(await page.inputValue('#prodName'), 'Ticket');
+    assert.equal(await page.inputValue('#prodMax'), '1');
+    assert.equal(await page.isChecked('input[name=payment_mode][value=online]'), true, 'pay by card is the default');
+    await page.fill('#prodPrice', '5');
+    await page.fill('#prodStock', '20');
+    await shot('04a-what-people-get');
+    await page.click('#productSubmit');
+    await page.waitForSelector('#organizerEventsPanel:not(.hidden)');
+    await page.waitForFunction(() => /Intro to JavaScript[\s\S]*Ticket/.test(document.getElementById('organizerEventList').textContent));
     await shot('04-organizer-events');
   });
   await step('organizer sees only organizer menus and cannot use the participant space', async () => {
@@ -285,18 +294,18 @@ function makePng(file, w, h) {
     assert.ok(await page.$('#creditChip'), 'credits badge in the header');
     await shot('05b-welcome-community');
   });
-  await step('buy a ticket from the community page → "You\'re going" page', async () => {
+  await step('buy a ticket from the community page → pay by card → "You\'re going" page', async () => {
     await page.click('.member-event a:has-text("Get a ticket")');
     await page.waitForSelector('#eventContent h1:has-text("Intro to JavaScript")');
     for (const t of ['Linthorpe Coders', '18:30', 'Linthorpe Library', 'Bring a laptop']) assert.ok((await page.textContent('#eventContent')).includes(t), t);
-    await page.waitForSelector('#buyTicket');
-    assert.match(await page.textContent('#buyTicket'), /£5/);
-    await page.click('#buyTicket');
+    await page.waitForSelector('#placeOrder');
+    assert.match(await page.textContent('#placeOrder'), /£5/);
+    await page.click('#placeOrder');
     await payByCard();
     await page.waitForURL(/going\.html\?event=\d+&paid=1/);
     await page.waitForSelector('.going-hero');
     await page.waitForSelector('.qr-ticket svg');
-    assert.match(await page.textContent('#goingPage'), /You're going to Intro to JavaScript![\s\S]*Standard ticket · £5 paid[\s\S]*On the day/);
+    assert.match(await page.textContent('#goingPage'), /You're going to Intro to JavaScript![\s\S]*1 × Ticket · £5(\.00)? paid[\s\S]*On the day/);
     await shot('06-event-registered');
   });
   await step('My page shows the ticket and the community', async () => {
@@ -327,28 +336,29 @@ function makePng(file, w, h) {
     await page.goto(BASE + '/index.html#events');
     await page.waitForSelector('#publicEvents .event-card');
     await page.locator('#publicEvents .event-card', { hasText: 'Intro to JavaScript' }).locator('a.join-btn').click();
-    await page.waitForSelector('#startRegister');
-    await page.click('#startRegister');
+    await page.waitForSelector('#placeOrder');
+    const eventUrl = page.url();
+    await page.click('#placeOrder');
+    await page.waitForSelector('#authName');
     await page.fill('#authName', 'Sam Second');
     await page.fill('#authEmail', 'sam@example.com');
     await page.fill('#authPassword', 'Participate2');
     await page.click('#authSubmit');
-    await page.waitForSelector('#joinThenRegister');
-    assert.match(await page.textContent('#eventAccess'), /Get a ticket · £5/);
-    await page.click('#joinThenRegister');
-    const eventUrl = page.url();
-    await page.waitForSelector('#buyTicket');
-    await page.click('#buyTicket');
+    await page.waitForSelector('.my-bar #myBar, #myBar', { state: 'attached' });
+    await page.waitForSelector('#placeOrder');
+    await page.click('#placeOrder');
     await payByCard('4000 0000 0000 0002');
     await page.waitForFunction(() => /declined/.test(document.getElementById('payMessage').textContent));
     await payByCard();
     await page.waitForSelector('.qr-ticket svg');
     await page.goto(eventUrl);
-    await page.waitForFunction(() => /You have a ticket/.test(document.getElementById('accessHeading').textContent));
+    await page.waitForSelector('#shopOrder #orderCard');
+    assert.match(await page.textContent('#shopOrder'), /Paid/);
   });
   await step('duplicate email shows an error on the detail page form', async () => {
     await page.click('#detailLogout');
-    await page.click('#startRegister');
+    await page.waitForSelector('#placeOrder');
+    await page.click('#placeOrder'); // a visitor ordering is asked to create an account
     await page.fill('#authName', 'Copy Cat');
     await page.fill('#authEmail', 'SAM@example.com');
     await page.fill('#authPassword', 'Participate2');
@@ -376,7 +386,7 @@ function makePng(file, w, h) {
   console.log('\nTest C — persistence (restart server, log in again)');
   await step('restart server and log back in; data still there', async () => {
     await srv.stop();
-    const again = await startServer({ dir, geocoderUrl: geo.url, env: { PORT: new URL(BASE).port } });
+    const again = await startServer({ dir, geocoderUrl: geo.url, env: { PORT: new URL(BASE).port, UNIFY_DEMO_TICKETS: '0' } });
     srv.stop = again.stop;
     await page.goto(BASE + '/index.html');
     await page.click('#loginBtn');
@@ -493,7 +503,7 @@ function makePng(file, w, h) {
 
 
   console.log('\nVersion 4 — early bird, promo codes, payments, countdown');
-  await step('organizer adds early-bird pricing and a promo code', async () => {
+  await step('organizer adds an early-bird stage and a promo code (one kind of event)', async () => {
     await login('olivia@example.com', 'Organise123');
     await page.waitForSelector('#organizerStats:not(.hidden)');
     await page.click('[data-panel=createEventPanel]');
@@ -502,18 +512,26 @@ function makePng(file, w, h) {
     await page.fill('#eventDate', isoDate(14));
     await page.fill('#eventTime', '18:00');
     await page.fill('#eventVenue', 'Studio 2');
-    await page.fill('#eventPrice', '10');
-    await page.fill('#eventEarlyPrice', '12');
-    await page.fill('#eventEarlyUntil', `${isoDate(5)}T23:59`);
     await page.click('#eventSubmit');
-    await page.waitForFunction(() => /lower than the standard price/.test(document.getElementById('eventMessage').textContent));
-    await page.fill('#eventEarlyPrice', '6');
-    await page.fill('#eventEarlyLimit', '5');
-    await page.click('#eventSubmit');
-    await page.waitForFunction(() => /listed in public events/.test(document.getElementById('eventMessage').textContent));
-    await page.click('[data-panel=organizerEventsPanel]');
+    await page.waitForSelector('#productPanel:not(.hidden)');
+    await page.check('input[name=item_kind][value=ticket]');
+    await page.fill('#prodPrice', '10');
+    // Timeline: a later stage may not give more than an earlier one.
+    await page.fill('[data-time-pct="0"]', '10');
+    await page.fill('[data-time-until="0"]', `${isoDate(5)}T23:59`);
+    await page.fill('[data-time-pct="1"]', '20');
+    await page.fill('[data-time-until="1"]', `${isoDate(9)}T23:59`);
+    await page.fill('[data-time-pct="2"]', '');
+    await page.fill('[data-time-until="2"]', '');
+    await page.click('#productSubmit');
+    await page.waitForFunction(() => /bigger % off/.test(document.getElementById('productMessage').textContent));
+    await page.fill('[data-time-pct="0"]', '40');
+    await page.fill('[data-time-pct="1"]', '');
+    await page.fill('[data-time-until="1"]', '');
+    await page.click('#productSubmit');
+    await page.waitForSelector('#organizerEventsPanel:not(.hidden)');
     const item = page.locator('#organizerEventList .manage-item', { hasText: 'Hack Night' });
-    assert.match(await item.textContent(), /early bird £6 → £10/);
+    await item.waitFor();
     await item.locator('[data-promo]').click();
     await page.fill('#promoCode', 'student20');
     await page.fill('#promoPercent', '20');
@@ -521,38 +539,39 @@ function makePng(file, w, h) {
     await page.waitForSelector('#promoContent td:has-text("STUDENT20")');
     await shot('17-promo-codes');
   });
-  await step('visitor sees early-bird countdown ticking on the event page and card', async () => {
+  await step('visitor sees the early-bird timeline with a countdown on the event page and card', async () => {
     await page.click('#logoutBtn');
     await page.goto(BASE + `/event.html?id=${await eventIdByName('Hack Night')}`);
-    await page.waitForSelector('.countdown-banner.is-early .cd-unit');
-    await page.waitForFunction(() => /\d/.test(document.querySelector('.countdown-banner .cd-clock').textContent));
-    const t1 = await page.textContent('.countdown-banner .cd-clock');
-    await page.waitForFunction(t => document.querySelector('.countdown-banner .cd-clock').textContent !== t, t1, { timeout: 5000 }); // timer counts down
-    assert.match(await page.textContent('.countdown-banner'), /Save £4 — £6 instead of £10 · only 5 early-bird tickets left/);
+    await page.waitForSelector('.shop-timeline .tl-stage.is-now');
+    assert.match(await page.textContent('.shop-timeline'), /Early bird[\s\S]*40% off[\s\S]*You are here[\s\S]*Normal price/);
+    await page.waitForFunction(() => /\d/.test(document.querySelector('.tl-clock').textContent));
+    const t1 = await page.textContent('.tl-clock');
+    await page.waitForFunction(t => document.querySelector('.tl-clock').textContent !== t, t1, { timeout: 5000 }); // timer counts down
+    assert.match(await page.textContent('#shopPrice'), /£6[\s\S]*£10[\s\S]*40% off/);
     await shot('18-early-bird-countdown');
     await page.goto(BASE + '/index.html#events');
     const card = page.locator('#publicEvents .event-card', { hasText: 'Hack Night' });
     await card.locator('.chip-timer').waitFor();
-    assert.match(await card.textContent(), /Early bird £6/);
+    assert.match(await card.textContent(), /Early bird 40% off/);
   });
   await step('participant buys an early-bird ticket with a promo code', async () => {
     await login('priya@example.com', 'Participate1');
     hackId = await eventIdByName('Hack Night');
-    await page.goto(BASE + `/event.html?id=${await eventIdByName('Hack Night')}`);
-    await page.waitForSelector('#buyTicket');
+    await page.goto(BASE + `/event.html?id=${hackId}`);
+    await page.waitForSelector('#placeOrder');
     await page.fill('#promoInput', 'WRONG');
     await page.click('#promoForm button');
     await page.waitForFunction(() => /isn't valid/.test(document.getElementById('promoMsg').textContent));
     await page.fill('#promoInput', 'student20');
     await page.click('#promoForm button');
     await page.waitForFunction(() => /STUDENT20 applied/.test(document.getElementById('promoMsg').textContent));
-    assert.match(await page.textContent('#ticketTotal'), /−£1\.20[\s\S]*£4\.80/);
+    assert.match(await page.textContent('#priceBreak'), /−£1\.20[\s\S]*£4\.80/);
     await shot('19-ticket-options');
-    await page.click('#buyTicket');
+    await page.click('#placeOrder');
     await payByCard();
     await page.waitForSelector('.qr-ticket svg');
     await page.waitForSelector('.going-hero');
-    assert.match(await page.textContent('#goingPage'), /Early bird ticket · £4\.80 paid/);
+    assert.match(await page.textContent('#goingPage'), /1 × Ticket · £4\.80 paid/);
     await shot('20-e-ticket');
   });
   await step('organizer sees ticket sales by type and promo usage in analytics', async () => {
@@ -602,7 +621,10 @@ function makePng(file, w, h) {
   await step('the notifications bell shows the ticket confirmation and a reminder', async () => {
     await page.waitForSelector('#ccBell:not(.hidden) #bellCount:not(.hidden)');
     await page.click('#bellBtn');
-    await page.waitForFunction(() => { const t = document.getElementById('bellList').textContent; return /You're going to Open Evening/.test(t) && /Starting soon: Open Evening/.test(t); });
+    // The "Starting soon" reminder only exists when Open Evening (tomorrow, 19:30) is within 24 hours of now.
+    const ev = (await (await fetch(BASE + '/api/events/public')).json()).events.find(x => x.name.startsWith('Open Evening'));
+    const soon = new Date(`${ev.event_date}T${ev.event_time}`).getTime() - Date.now() <= 864e5;
+    await page.waitForFunction(soon2 => { const t = document.getElementById('bellList').textContent; return /You're going to Open Evening/.test(t) && (!soon2 || /Starting soon: Open Evening/.test(t)); }, soon);
     await shot('33-bell');
     await page.click('#bellReadAll');
     await page.waitForSelector('#bellCount.hidden', { state: 'attached' });
@@ -672,7 +694,7 @@ function makePng(file, w, h) {
     await login('priya@example.com', 'Participate1');
     await page.goto(BASE + `/event.html?id=${hackId}`);
     await page.waitForSelector('.cancelled-banner');
-    assert.match(await page.textContent('#eventAccess'), /refunded/);
+    assert.match(await page.textContent('.cancelled-banner'), /refunded/);
   });
   await step('platform admin logs in and sees people, revenue, commission and payouts', async () => {
     await page.goto(BASE + '/index.html');

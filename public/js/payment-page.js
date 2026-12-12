@@ -32,6 +32,11 @@
     Detail.renderAccount(() => location.reload());
     if (!CC.user) return fail('Please log in to see your ticket.');
     try {
+      if (p.get('order_session')) {
+        const { order } = await api('/order-payments/stripe/confirm', { method: 'POST', body: { session_id: p.get('order_session') } });
+        location.replace(`going.html?event=${order.event_id}&paid=1`);
+        return;
+      }
       if (p.get('session_id')) show((await api('/payments/stripe/confirm', { method: 'POST', body: { session_id: p.get('session_id') } })).order);
       else {
         const { order } = await api(`/payments/${encodeURIComponent(p.get('ref') || '')}`);

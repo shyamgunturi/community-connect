@@ -139,7 +139,8 @@
   const ticketFromEvent = e => e.my_ticket && e.my_ticket.ticket_code ? {
     code: e.my_ticket.ticket_code, event_name: e.name, community_name: e.community_name, event_date: e.event_date, event_time: e.event_time,
     venue: e.venue, holder: CC.user?.name, ticket_number: CC.user ? `CC-${String(e.id).padStart(4, '0')}-${String(CC.user.id).padStart(5, '0')}` : '',
-    ticket_type: e.my_ticket.ticket_type, amount_pence: e.my_ticket.amount_pence, checked_in: e.my_ticket.checked_in, checked_in_at: e.my_ticket.checked_in_at
+    ticket_type: e.my_ticket.ticket_type === 'order' ? `${e.my_ticket.quantity} × ${e.my_ticket.item_name}` : e.my_ticket.ticket_type,
+    amount_pence: e.my_ticket.amount_pence, checked_in: e.my_ticket.checked_in, checked_in_at: e.my_ticket.checked_in_at
   } : null;
 
   // ---------- notifications bell ----------

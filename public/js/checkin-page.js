@@ -33,7 +33,11 @@
     showResult(kind, title, `<div class="order-result">${o.product_image ? `<img src="${esc(o.product_image)}" alt="">` : ''}
         <div><p class="order-big">${esc(o.holder_name)} – ${plural(o.quantity, esc(o.unit_label || 'item'))}</p>
         ${o.status === 'collected'
-          ? `<p class="order-pay">${esc(o.product_name)} · Paid <b>${money(o.cash_due_pence)}</b>${o.credits_used_pence ? ` + ${money(o.credits_used_pence)} in credits` : ''}${o.credits_earned_pence ? ` · earned <b>${money(o.credits_earned_pence)}</b> credits` : ''}</p>`
+          ? `<p class="order-pay">${esc(o.product_name)} · ${o.total_pence ? `Paid <b>${money(o.total_pence)}</b>${o.paid_online ? ' online' : ''}` : '<b>Free</b>'}${o.credits_earned_pence ? ` · earned <b>${money(o.credits_earned_pence)}</b> credits` : ''}</p>`
+          : o.status === 'paid'
+          ? `<p class="order-paid">✅ ${o.total_pence ? `Paid online — <b>${money(o.total_pence)}</b>` : 'Free'} · nothing to take</p>
+            ${o.credits_pence ? `<p class="order-earn">💳 They will earn <b>${money(o.credits_pence)}</b> credits</p>` : ''}
+            <button class="primary-btn collect-btn" type="button" id="collectOrder">✓ Given ${o.quantity} — mark collected</button>`
           : `<p class="order-pay">${esc(o.product_name)} · Total <b>${money(o.total_pence)}</b> <small>(${money(o.unit_pence)} each)</small></p>
             ${o.credits_usable_pence ? `<label class="use-credits"><input type="checkbox" id="useCredits" checked> Use ${esc(o.holder_name.split(' ')[0])}'s <b>${money(o.credits_usable_pence)}</b> Community Credits</label>` : ''}
             <p class="order-due">Take: <b id="cashDue">${money(o.total_pence - o.credits_usable_pence)}</b></p>

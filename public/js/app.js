@@ -173,7 +173,7 @@
         <h4><a href="event.html?id=${e.id}">${esc(e.name)}</a></h4>
         <p class="event-when">📅 ${esc(formatDate(e.event_date))} · ◷ ${esc(e.event_time)}</p>
         <p class="event-where">⌖ ${esc(e.venue)}${e.community_town && !String(e.venue).toLowerCase().includes(e.community_town.toLowerCase()) ? ', ' + esc(e.community_town) : ''}</p>
-        <p class="event-chips">${e.product ? `<span class="chip chip-early">🛍️ ${esc(e.product.name)} · ${money(e.product.now_pence)} each</span>${e.product.stage ? `<span class="chip chip-timer">⏰ ${esc(e.product.stage.name)} ${e.product.stage.percent}% off</span>` : ''}${e.product.community_mode === 'members' ? `<span class="chip">🤝 Members get ${e.product.member_percent}% back</span>` : e.product.next_volume ? `<span class="chip">👥 ${e.product.next_volume.remaining} more → ${e.product.next_volume.percent}% off</span>` : ''}${e.product.reward_as === 'credits' ? '<span class="chip">💳 Credits</span>' : ''}` : e.flash_active ? `<span class="chip chip-flash">⚡ ${money(e.current_price_pence)} <s>${money(e.price_pence)}</s></span><span class="chip chip-timer">⏳ <span data-countdown="${esc(e.flash_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></span>` : e.early_active ? `<span class="chip chip-early">Early bird ${money(e.early_price_pence)} <s>${money(e.price_pence)}</s></span><span class="chip chip-timer">⏳ <span data-countdown="${esc(e.early_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></span>` : `<span class="chip">${priceLabel(e.price_pence)}</span>`}${e.is_full ? '<span class="chip chip-full">Full</span>' : e.spots_left != null && e.spots_left <= 5 ? `<span class="chip chip-low">${e.spots_left} ${e.spots_left === 1 ? 'place' : 'places'} left</span>` : e.capacity ? `<span class="chip">${e.spots_left} places left</span>` : ''}</p>
+        <p class="event-chips">${e.product ? `<span class="chip chip-early">${e.product.is_ticket ? '🎟️' : '🛍️'} ${esc(e.product.name)} · ${e.product.now_pence ? `${money(e.product.now_pence)}${e.product.is_ticket ? '' : ' each'}` : 'Free'}</span>${e.product.stage ? `<span class="chip chip-timer">⏰ ${esc(e.product.stage.name)} ${e.product.stage.percent}% off</span>` : ''}${e.product.community_mode === 'members' ? `<span class="chip">🤝 Members get ${e.product.member_percent}% back</span>` : e.product.next_volume ? `<span class="chip">👥 ${e.product.next_volume.remaining} more → ${e.product.next_volume.percent}% off</span>` : ''}${e.product.left != null && e.product.left <= 5 ? `<span class="chip chip-low">${e.product.left} left</span>` : ''}` : e.flash_active ? `<span class="chip chip-flash">⚡ ${money(e.current_price_pence)} <s>${money(e.price_pence)}</s></span><span class="chip chip-timer">⏳ <span data-countdown="${esc(e.flash_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></span>` : e.early_active ? `<span class="chip chip-early">Early bird ${money(e.early_price_pence)} <s>${money(e.price_pence)}</s></span><span class="chip chip-timer">⏳ <span data-countdown="${esc(e.early_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></span>` : `<span class="chip">${priceLabel(e.price_pence)}</span>`}${e.is_full ? '<span class="chip chip-full">Full</span>' : e.spots_left != null && e.spots_left <= 5 ? `<span class="chip chip-low">${e.spots_left} ${e.spots_left === 1 ? 'place' : 'places'} left</span>` : e.capacity ? `<span class="chip">${e.spots_left} places left</span>` : ''}</p>
         <p class="event-desc">${esc(e.description || 'More details will be shared by the organizer.')}</p>
         <a class="join-btn" href="event.html?id=${e.id}">${e.registered ? 'View my registration' : 'View event'}</a>
       </div></article>`;
@@ -517,11 +517,16 @@
   // ------------------------------------------------------------------ organizer
   const isOrganizer = () => CC.user && CC.user.role === 'organizer';
 
+  // Logged out: a clear "for organizers" page with sign-up and log-in, instead of greyed-out forms that look broken.
+  $('orgLandingRegister').onclick = () => openAuth('register', { role: 'organizer', message: 'Create your organizer account to set up your community.', onSuccess: () => openView('organizer') });
+  $('orgLandingLogin').onclick = () => openAuth('login', { message: 'Log in to your organizer account.', onSuccess: u => openView(u.role) });
   function setOrganizerPreview(preview) {
-    $('organizerPreviewBanner').classList.toggle('hidden', !preview);
+    $('orgLanding').classList.toggle('hidden', !preview);
+    $('organizerView').querySelector('.organizer-layout').classList.toggle('hidden', preview);
+    $('organizerPreviewBanner').classList.add('hidden');
     $('organizerStats').classList.toggle('hidden', preview);
     $('organizerIntro').textContent = preview
-      ? 'Take a look around. Create an organizer account when you\'re ready to publish and manage a community.'
+      ? 'Everything you need to run a local community: events, tickets, products and payments.'
       : `Welcome, ${CC.user.name.split(' ')[0]}. Publish communities and events — they appear in public discovery straight away.`;
     document.querySelectorAll('#organizerView form input, #organizerView form textarea, #organizerView form select, #organizerView .file-btn input').forEach(el => { el.disabled = preview; });
     $('communitySubmit').textContent = preview ? 'Create an organizer account to publish' : (state.editingCommunityId ? 'Save changes' : 'Publish community');
@@ -595,7 +600,7 @@
         : `<small class="ok-label">● Published · ${booked} · ${e.early_active ? `early bird ${money(e.early_price_pence)} → ${priceLabel(e.price_pence)} (${e.early_sold} sold)` : priceLabel(e.price_pence)} · ${money(e.revenue_pence)} taken${e.is_full ? ' · FULL' : ''}</small>`;
       return `<div class="manage-item${e.has_started ? ' is-past' : ''}">
         <div class="item-main">${photo(e.image_url || e.community_image_url, e.name, 'thumb-photo')}<div><strong>${esc(e.name)}</strong><small>${esc(e.community_name)} · ${esc(formatDate(e.event_date))} · ${esc(e.event_time)} · ${esc(e.venue)}</small>${status}${CC.badges(e, 4)}${e.waitlist_count ? `<small class="muted">⏳ ${plural(e.waitlist_count, 'person', 'people')} on the waitlist</small>` : ''}</div></div>
-        <div class="item-actions"><a class="event-register" href="event.html?id=${e.id}">View</a>${e.sale_mode !== 'product' && (e.has_started || e.checkin_open) ? `<button class="event-register" type="button" data-attendance="${e.id}">Attendance${e.has_started ? '' : ` (${e.checked_in_count || 0} in)`}</button>` : ''}${e.sale_mode === 'product' ? `<button class="event-register${e.product ? '' : ' is-on needs-product'}" type="button" data-product="${e.id}">${e.product ? '🛍️ Product &amp; discounts' : '⚠️ Add your product'}</button><button class="event-register" type="button" data-orders="${e.id}">📋 Orders${e.product ? ` (${e.product.sold})` : ''}</button>${!e.has_started ? `<button class="event-register" type="button" data-edit-event="${e.id}">Edit details</button><a class="event-register" href="checkin.html?event=${e.id}">📷 Scan orders</a>` : ''}` : ''}${e.sale_mode !== 'product' && !e.has_started ? `<button class="event-register" type="button" data-edit-event="${e.id}">Edit</button><a class="event-register" href="checkin.html?event=${e.id}">📷 Scan tickets</a><button class="event-register${e.featured ? ' is-on' : ''}" type="button" data-feature="${e.id}" data-on="${e.featured ? 1 : 0}" title="Show on the homepage">${e.featured ? '★ Featured' : '☆ Feature'}</button>${e.price_pence ? `<button class="event-register${e.flash_active ? ' is-on' : ''}" type="button" data-flash="${e.id}">${e.flash_active ? `⚡ ${e.flash_percent}% sale live` : '⚡ Flash sale'}</button>` : ''}` : ''}${e.price_pence && !e.has_started ? `<button class="event-register" type="button" data-promo="${e.id}">% Promo codes${e.promo_count ? ` (${e.promo_count})` : ''}</button>` : ''}${e.sale_mode !== 'product' ? `<button class="event-register repeat-btn" type="button" data-repeat="${e.id}" title="Create the same event again, one week later">↻ Run again</button>` : ''}${!e.has_started && !e.is_cancelled ? `<button class="text-btn danger-link" type="button" data-cancel-event="${e.id}" data-name="${esc(e.name)}" data-count="${e.registration_count}">Cancel event</button>` : ''}<button class="text-btn danger-link" type="button" data-delete-event="${e.id}">Delete</button></div>
+        <div class="item-actions"><a class="event-register" href="event.html?id=${e.id}">View</a>${e.sale_mode !== 'product' && (e.has_started || e.checkin_open) ? `<button class="event-register" type="button" data-attendance="${e.id}">Attendance${e.has_started ? '' : ` (${e.checked_in_count || 0} in)`}</button>` : ''}${e.sale_mode === 'product' ? `<button class="event-register${e.product ? '' : ' is-on needs-product'}" type="button" data-product="${e.id}">${e.product ? `${e.product.is_ticket ? '🎟️' : '🛍️'} ${esc(e.product.name)} &amp; price` : '⚠️ Say what people get'}</button><button class="event-register" type="button" data-orders="${e.id}">📋 Orders &amp; money${e.product ? ` (${e.product.sold})` : ''}</button>${!e.has_started ? `<button class="event-register" type="button" data-edit-event="${e.id}">Edit details</button><a class="event-register" href="checkin.html?event=${e.id}">📷 Scan orders</a>` : ''}` : ''}${e.sale_mode !== 'product' && !e.has_started ? `<button class="event-register" type="button" data-edit-event="${e.id}">Edit</button><a class="event-register" href="checkin.html?event=${e.id}">📷 Scan tickets</a><button class="event-register${e.featured ? ' is-on' : ''}" type="button" data-feature="${e.id}" data-on="${e.featured ? 1 : 0}" title="Show on the homepage">${e.featured ? '★ Featured' : '☆ Feature'}</button>${e.price_pence ? `<button class="event-register${e.flash_active ? ' is-on' : ''}" type="button" data-flash="${e.id}">${e.flash_active ? `⚡ ${e.flash_percent}% sale live` : '⚡ Flash sale'}</button>` : ''}` : ''}${e.price_pence && !e.has_started ? `<button class="event-register" type="button" data-promo="${e.id}">% Promo codes${e.promo_count ? ` (${e.promo_count})` : ''}</button>` : ''}${e.sale_mode !== 'product' ? `<button class="event-register repeat-btn" type="button" data-repeat="${e.id}" title="Create the same event again, one week later">↻ Run again</button>` : ''}${!e.has_started && !e.is_cancelled ? `<button class="text-btn danger-link" type="button" data-cancel-event="${e.id}" data-name="${esc(e.name)}" data-count="${e.registration_count}">Cancel event</button>` : ''}<button class="text-btn danger-link" type="button" data-delete-event="${e.id}">Delete</button></div>
         ${e.price_pence && !e.has_started ? `<form class="flash-form hidden" data-flash-form="${e.id}"><strong>⚡ Flash sale</strong><label>Discount <select name="percent">${[10, 15, 20, 25, 30, 40, 50].map(p => `<option value="${p}"${p === (e.flash_percent || 20) ? ' selected' : ''}>${p}% off</option>`).join('')}</select></label><label>Runs for <select name="hours"><option value="2">2 hours</option><option value="6">6 hours</option><option value="24" selected>24 hours</option><option value="48">48 hours</option><option value="72">3 days</option></select></label><button class="primary-btn" type="submit">${e.flash_active ? 'Restart sale' : 'Start sale & notify members'}</button>${e.flash_active ? `<button class="outline-btn" type="button" data-end-flash="${e.id}">End sale</button><small>Ends in <span data-countdown="${esc(e.flash_until)}" data-countdown-style="short" data-countdown-ended="ended"></span></small>` : ''}</form>` : ''}</div>`;
     }).join('')
       : '<p class="muted">No events published yet.</p>';
@@ -772,7 +777,26 @@
     $('memberFields').classList.toggle('hidden', radioVal('community_mode') !== 'members');
   };
   document.querySelectorAll('input[name=community_mode]').forEach(r => r.addEventListener('change', () => { syncCommunityMode(); productExample(); }));
-  document.querySelectorAll('input[name=reward_as]').forEach(r => r.addEventListener('change', productExample));
+  document.querySelectorAll('input[name=payment_mode]').forEach(r => r.addEventListener('change', productExample));
+  // Ticket or product: a preset that fills in sensible values (the organizer can still change anything).
+  document.querySelectorAll('input[name=item_kind]').forEach(r => r.addEventListener('change', () => {
+    if (r.value === 'ticket') {
+      if (!$('prodName').value || $('prodName').value === 'Ticket') $('prodName').value = 'Ticket';
+      $('prodUnit').value = 'ticket'; $('prodMax').value = '1';
+      if (!$('prodDetails').value) $('prodDetails').value = 'Your place at the event. Show the QR code at the door.';
+      // A ticket starts with a plain price: no suggested discounts (add an early-bird stage if you want one).
+      $('qtyTierInputs').querySelectorAll('input').forEach(i => { i.value = ''; });
+      $('timeTierInputs').querySelectorAll('[data-time-until], [data-time-pct]').forEach(i => { i.value = ''; });
+      setRadio('community_mode', 'none');
+    } else {
+      if ($('prodName').value === 'Ticket') $('prodName').value = '';
+      if ($('prodUnit').value === 'ticket') $('prodUnit').value = 'item';
+      if ($('prodMax').value === '1') $('prodMax').value = '';
+      if ($('prodDetails').value === 'Your place at the event. Show the QR code at the door.') $('prodDetails').value = '';
+      setRadio('community_mode', 'group');
+    }
+    syncCommunityMode(); productExample(); profitPlanner();
+  }));
   /** datetime-local value for `days` from today at 23:59, but never after the event starts. */
   const stageDefault = (days, ev) => {
     const d = new Date(); d.setDate(d.getDate() + days);
@@ -782,7 +806,8 @@
   };
   function timeRows(tiers, ev) {
     const defaults = [['Early bird', 25, 3], ['Mid bird', 15, 7], ['Late bird', 5, 0]];
-    const rows = tiers ? [...tiers, {}, {}, {}].slice(0, 3) : defaults.map(([name, percent, days]) => (days ? { name, percent, until: stageDefault(days, ev) } : { name }));
+    // Suggested stages only where they fit before the event starts (otherwise the row is left empty, not half-filled).
+    const rows = tiers ? [...tiers, {}, {}, {}].slice(0, 3) : defaults.map(([name, percent, days]) => { const until = days ? stageDefault(days, ev) : ''; return until ? { name, percent, until } : { name }; });
     $('timeTierInputs').innerHTML = rows.map((t, i) => `<div class="tier-input-row time-row"><input type="text" maxlength="30" data-time-name="${i}" value="${esc(t.name || defaults[i][0])}" aria-label="Stage ${i + 1} name">
       <span>ends</span><input type="datetime-local" data-time-until="${i}" value="${esc(t.until || '')}" aria-label="Stage ${i + 1} ends">
       <span>→</span><input type="number" min="1" max="90" step="1" data-time-pct="${i}" value="${t.percent ?? ''}" aria-label="Stage ${i + 1} percent off" placeholder="${defaults[i][1]}"><span>% off</span></div>`).join('');
@@ -796,8 +821,8 @@
     showPanel('productPanel');
     clearFieldErrors($('productForm'));
     setMessage($('productMessage'), '');
-    $('productIntro').textContent = isNew ? 'Step 2 of 2 — your event is published. Now add the one product people will order.' : 'The whole event is about this one product. People choose how many and get one QR code.';
-    $('productTitle').textContent = `Product for “${ev ? ev.name : 'your event'}”`;
+    $('productIntro').textContent = isNew ? 'Step 2 of 2 — your event is published. Now say what people get: a ticket, or a product they can buy several of.' : 'What people get at this event, its price and discounts.';
+    $('productTitle').textContent = `What people get at “${ev ? ev.name : 'your event'}”`;
     let p = null;
     try { p = (await api(`/events/${id}/product`)).product; } catch { p = null; }
     $('prodName').value = p?.name || '';
@@ -807,7 +832,8 @@
     $('prodPrice').value = p ? (p.unit_pence / 100).toFixed(2) : '';
     timeRows(p ? p.time_tiers : null, ev);
     setRadio('community_mode', p?.community_mode || 'group');
-    setRadio('reward_as', p?.reward_as || 'price');
+    setRadio('payment_mode', p?.payment_mode || 'online');
+    setRadio('item_kind', p ? (p.is_ticket ? 'ticket' : 'product') : '');
     $('prodMember').value = p?.member_percent || 10;
     syncCommunityMode();
     $('prodCost').value = p?.cost_pence != null ? (p.cost_pence / 100).toFixed(2) : '';
@@ -831,7 +857,7 @@
     const qp = q.filter(t => qty >= t.min).reduce((a, t) => Math.max(a, t.percent), 0);
     const vp = vt.length ? Math.max(...vt.map(t => t.percent)) : 0;
     const each = Math.round(unit * (100 - stage) / 100 * (100 - qp) / 100 * (100 - vp) / 100);
-    const credits = radioVal('reward_as') === 'credits';
+    const credits = false;
     const pay = credits ? unit * qty : each * qty;
     const member = radioVal('community_mode') === 'members' ? Math.round(pay * (Number($('prodMember').value) || 0) / 100) : 0;
     const back = (credits ? (unit - each) * qty : 0) + member;
@@ -855,7 +881,7 @@
     const mode = radioVal('community_mode');
     const vt = mode === 'group' ? num(readTiers('volTierInputs')) : [];
     const memberPct = mode === 'members' ? Number($('prodMember').value) || 0 : 0;
-    const asCredits = radioVal('reward_as') === 'credits';
+    const asCredits = false;
     const cost = $('prodCost').value === '' ? null : Math.round(Number($('prodCost').value) * 100);
     const stock = Number($('prodStock').value) || null;
     const per = Number($('planQty').value) || 1;
@@ -887,10 +913,10 @@
       name: $('prodName').value.trim(), unit_label: $('prodUnit').value.trim(), details: $('prodDetails').value.trim(),
       images: productPhotos.map(f => document.querySelectorAll('[data-photo-field^=product] [data-photo-value]')[productPhotos.indexOf(f)].value).filter(Boolean),
       unit_price: $('prodPrice').value.trim(), time_tiers: readTimeRows(), community_mode: radioVal('community_mode'), member_percent: $('prodMember').value.trim(),
-      reward_as: radioVal('reward_as'), cost_price: $('prodCost').value.trim(), qty_tiers: readTiers('qtyTierInputs'), volume_tiers: readTiers('volTierInputs'), stock: $('prodStock').value.trim(), max_per_person: $('prodMax').value.trim()
+      payment_mode: radioVal('payment_mode'), cost_price: $('prodCost').value.trim(), qty_tiers: readTiers('qtyTierInputs'), volume_tiers: readTiers('volTierInputs'), stock: $('prodStock').value.trim(), max_per_person: $('prodMax').value.trim()
     };
     if (!body.name) { setMessage($('productMessage'), 'Add the product name.', 'error'); $('prodName').classList.add('field-error'); $('prodName').focus(); return; }
-    if (!body.unit_price) { setMessage($('productMessage'), 'Add the normal price for one.', 'error'); $('prodPrice').classList.add('field-error'); $('prodPrice').focus(); return; }
+    if (body.unit_price === '') { setMessage($('productMessage'), 'Add the price for one (0 if it is free).', 'error'); $('prodPrice').classList.add('field-error'); $('prodPrice').focus(); return; }
     $('productSubmit').disabled = true;
     try {
       const d = await api(`/events/${productEventId}/product`, { method: 'PUT', body });
@@ -914,11 +940,16 @@
       const unit = d.product.unit_label || 'item';
       $('ordersTitle').textContent = `Orders — ${ev ? ev.name : d.product.name}`;
       $('ordersIntro').textContent = `${d.product.name}. Scan each person's QR code at the event to see how many to give them.`;
-      box.innerHTML = `<div class="attendance-summary"><div><b>${d.totals.items}</b><small>${esc(/(s|x|z|ch|sh)$/.test(unit) ? `${unit}es` : `${unit}s`)} ordered</small></div><div><b>${d.totals.orders}</b><small>orders</small></div><div><b>${d.totals.collected_items}</b><small>handed out</small></div><div><b>${money(d.totals.expected_pence)}</b><small>to collect at today's prices</small></div>${d.totals.cost_pence != null ? `<div><b>${money(d.totals.expected_pence - d.totals.cost_pence - d.totals.credits_pence)}</b><small>profit after costs &amp; credits</small></div>` : ''}</div>
+      const t = d.totals;
+      box.innerHTML = `<div class="attendance-summary"><div><b>${t.items}</b><small>${esc(/(s|x|z|ch|sh)$/.test(unit) ? `${unit}es` : `${unit}s`)} ordered</small></div><div><b>${t.orders}</b><small>orders</small></div><div><b>${t.collected_items}</b><small>handed out</small></div></div>
+        <div class="money-split"><div><b>${money(t.paid_online_pence)}</b><small>paid online</small></div><div><b>${money(t.to_collect_pence)}</b><small>to collect at the event</small></div>
+          <div><b>−${money(t.fee_pence)}</b><small>platform fee (${t.fee_percent}%)</small></div><div class="is-total"><b>${money(t.expected_pence - t.fee_pence)}</b><small>yours, after the fee</small></div>
+          ${t.cost_pence != null ? `<div><b>${money(t.expected_pence - t.fee_pence - t.cost_pence - t.credits_pence)}</b><small>profit after costs &amp; credits</small></div>` : ''}</div>
+        <p class="muted small-note">Online payments are held by Community Connect and paid out to you after the event (minus the fee). For sales taken at the event, the fee is taken off your payout.</p>
         ${d.stats.next_volume ? `<p class="muted">👥 ${d.stats.next_volume.remaining} more ${esc(/(s|x|z|ch|sh)$/.test(unit) ? `${unit}es` : `${unit}s`)} and everyone gets ${d.stats.next_volume.percent}% off.</p>` : ''}
         <p><a class="primary-btn" href="checkin.html?event=${id}">📷 Scan orders at the event</a></p>
-        ${d.orders.length ? `<div class="table-wrap"><table class="orders-table"><thead><tr><th>Name</th><th>How many</th><th>Each</th><th>To pay</th><th>Status</th></tr></thead><tbody>
-          ${d.orders.map(o => `<tr><td>${esc(o.holder_name)}</td><td><b>${o.quantity}</b></td><td>${money(o.unit_pence)}</td><td>${money(o.total_pence)}</td><td>${o.status === 'collected' ? '✓ Collected' : 'Waiting'}</td></tr>`).join('')}
+        ${d.orders.length ? `<div class="table-wrap"><table class="orders-table"><thead><tr><th>Name</th><th>How many</th><th>Each</th><th>Amount</th><th>Status</th></tr></thead><tbody>
+          ${d.orders.map(o => `<tr><td>${esc(o.holder_name)}</td><td><b>${o.quantity}</b></td><td>${money(o.unit_pence)}</td><td>${money(o.total_pence)}</td><td>${o.status === 'collected' ? '✓ Collected' : o.status === 'paid' ? (o.total_pence ? '💳 Paid online' : 'Free') : '💷 Pay at the event'}</td></tr>`).join('')}
         </tbody></table></div>` : '<p class="muted">No orders yet. Share the event link to get people ordering.</p>'}`;
     } catch (err) { box.innerHTML = `<p class="muted">${esc(err.message)}</p>`; }
   }

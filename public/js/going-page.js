@@ -20,7 +20,9 @@
         <p class="going-check" aria-hidden="true">✓</p>
         <p class="eyebrow">${paid ? 'PAYMENT RECEIVED' : 'BOOKING CONFIRMED'}</p>
         <h1>You're going to ${esc(e.name)}!</h1>
-        <p class="going-sub">${isPaid ? `${esc(ticketLabel(t.ticket_type))} ticket · ${esc(money(t.amount_pence))} paid` : 'Your place is saved. It is free.'}</p>
+        <p class="going-sub">${t && t.ticket_type === 'order'
+          ? `${t.quantity} × ${esc(t.item_name)} · ${t.payment_status === 'reserved' ? 'pay when you collect' : isPaid ? `${esc(money(t.amount_pence))} paid` : 'free'}`
+          : isPaid ? `${esc(ticketLabel(t.ticket_type))} ticket · ${esc(money(t.amount_pence))} paid` : 'Your place is saved. It is free.'}</p>
       </section>
 
       <section class="going-facts" aria-label="When and where">

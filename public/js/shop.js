@@ -8,19 +8,18 @@
   const best = (tiers, n) => tiers.filter(t => n >= t.min).reduce((a, t) => (t.percent > a ? t.percent : a), 0);
   /** Same maths as the server: base x (1 - your quantity %) x (1 - everyone's volume %). */
   /** Same maths as the server (src/shop.js): time stage x quantity x group; as a lower price or as credits; plus the members' reward. */
-  function quote(p, qty, others, timePercent) {
+  function quote(p, qty, others, timePercent, promoPercent = 0) {
     const q = best(p.qty_tiers, qty);
     const g = p.community_mode === 'group' ? best(p.volume_tiers, others + qty) : 0;
     const full = p.unit_pence * qty;
-    const dUnit = Math.round(p.unit_pence * (100 - timePercent) / 100 * (100 - q) / 100 * (100 - g) / 100);
+    const dUnit = Math.round(p.unit_pence * (100 - timePercent) / 100 * (100 - q) / 100 * (100 - g) / 100 * (100 - promoPercent) / 100);
     const discounted = dUnit * qty;
-    const asCredits = p.reward_as === 'credits';
-    const pay = asCredits ? full : discounted;
+    const pay = discounted;
     const m = p.community_mode === 'members' ? p.member_percent : 0;
     const memberCredits = Math.round(pay * m / 100);
-    return { quantity: qty, time_percent: timePercent, qty_percent: q, group_percent: g, member_percent: m, unit_pence: asCredits ? p.unit_pence : dUnit,
+    return { quantity: qty, time_percent: timePercent, qty_percent: q, group_percent: g, member_percent: m, unit_pence: dUnit,
       total_pence: pay, full_price_pence: full, discount_pence: full - discounted, saving_pence: full - pay, member_credits_pence: memberCredits,
-      credits_pence: (asCredits ? full - discounted : 0) + memberCredits };
+      credits_pence: memberCredits };
   }
   const many = word => (/(s|x|z|ch|sh)$/.test(word) ? `${word}es` : `${word}s`);
   const plural = (n, word) => `${n} ${n === 1 ? word : many(word)}`;
@@ -45,26 +44,29 @@
           ${imgs.length > 1 ? `<div class="shop-thumbs">${imgs.map((src, i) => `<button type="button" class="shop-thumb${i ? '' : ' is-on'}" data-img="${esc(src)}" aria-label="Show photo ${i + 1}"><img src="${esc(src)}" alt=""></button>`).join('')}</div>` : ''}
         </div>
         <div class="shop-info">
-          <p class="eyebrow">ONE PRODUCT · ONE QR CODE</p>
-          <h1>${esc(p.name)}</h1>
-          <p class="shop-at">at <strong>${esc(e.name)}</strong> · <a href="community.html?id=${e.community_id}">${icon(e.community_category)} ${esc(e.community_name)}</a></p>
+          <p class="eyebrow">${p.is_ticket ? 'TICKETS · ONE QR CODE' : 'ONE PRODUCT · ONE QR CODE'}</p>
+          <h1>${esc(p.is_ticket ? e.name : p.name)}</h1>
+          <p class="shop-at">${p.is_ticket ? `${esc(p.name)} · ` : `at <strong>${esc(e.name)}</strong> · `}<a href="community.html?id=${e.community_id}">${icon(e.community_category)} ${esc(e.community_name)}</a></p>
           <div class="shop-price" id="shopPrice"></div>
           <p class="shop-details">${esc(p.details || e.description || '')}</p>
+          ${p.details && e.description && e.description !== p.details ? `<p class="shop-about"><b>About the event:</b> ${esc(e.description)}</p>` : ''}
           <ul class="shop-facts">
             <li>📅 <b>${esc(formatDate(e.event_date))}</b> at ${esc(e.event_time)}</li>
             <li>📍 ${esc(e.venue)}</li>
-            <li>🛍️ ${st.left != null ? `<b>${st.left}</b> of ${st.stock} left` : 'Plenty available'}${p.max_per_person ? ` · up to ${p.max_per_person} per person` : ''}</li>
-            <li>💷 Reserve now, <b>pay when you collect</b> at the event</li>
+            <li>${p.is_ticket ? '🎟️' : '🛍️'} ${st.left != null ? `<b>${st.left}</b> of ${st.stock} left` : 'Plenty available'}${p.max_per_person ? ` · up to ${p.max_per_person} per person` : ''}</li>
+            <li>${!p.unit_pence ? '🎉 <b>Free</b> — just reserve your place' : p.payment_mode === 'online' ? '💳 <b>Pay by card</b> when you order — your QR code is ready straight away' : '💷 Reserve now, <b>pay when you collect</b> at the event'}</li>
           </ul>
         </div>
       </div>
 
-      ${e.is_cancelled ? '<div class="cancelled-banner" role="status"><strong>This event has been cancelled</strong>Orders will not be collected.</div>' : ''}
+      ${!e.is_past && !e.is_cancelled ? `<div class="countdown-banner shop-countdown"><div class="cd-block"><span class="cd-label">🗓 Event starts in</span><span class="cd-clock" data-countdown="${esc(e.starts_at)}" data-countdown-style="blocks" data-countdown-ended="Happening now"></span></div></div>` : ''}
+      ${e.is_cancelled ? `<div class="cancelled-banner" role="status"><strong>This event has been cancelled</strong>Everyone who paid online is refunded in full.</div>` : ''}
       ${e.under_review ? '<div class="review-banner" role="status"><strong>🛡️ This event is being reviewed</strong>It is not taking new orders right now.</div>' : ''}
 
-      ${p.reward_as === 'credits' ? `<div class="credits-banner"><span class="credits-card" aria-hidden="true">💳</span><div><strong>Discounts come back as Community Credits</strong>
-        Pay the normal price; every discount below is added to your ${esc(e.community_name)} credits when you collect — like a loyalty card. Spend them on your next order here.</div></div>` : ''}
-      ${data.my_credits_pence > 0 ? `<p class="credits-have">💳 You have <b>${money(data.my_credits_pence)}</b> in ${esc(e.community_name)} credits. They are taken off when you collect.</p>` : ''}
+      ${p.unit_pence ? `<div class="pay-banner ${p.payment_mode}"><span aria-hidden="true">${p.payment_mode === 'online' ? '💳' : '💷'}</span><div>
+        <strong>${p.payment_mode === 'online' ? 'Pay by card when you order' : 'Pay when you collect at the event'}</strong>
+        ${p.payment_mode === 'online' ? `Your QR code is ready straight away.${p.community_mode === 'group' ? ' If the group reaches a new milestone after you pay, the difference comes back to you as Community Credits — so everyone gets the same discount.' : ''}` : 'Reserve now; the price you pay is worked out when you collect.'}</div></div>` : ''}
+      ${data.my_credits_pence > 0 ? `<p class="credits-have">💳 You have <b>${money(data.my_credits_pence)}</b> in ${esc(e.community_name)} credits. ${p.payment_mode === 'online' ? 'You can use them when you pay.' : 'They are taken off when you collect.'}</p>` : ''}
 
       ${p.time_tiers.length ? timelineBlock(data, e) : ''}
 
@@ -162,34 +164,65 @@
       return;
     }
     if (mine && mine.status === 'collected') {
-      box.innerHTML = `<h2 id="orderTitle">Your order</h2>${orderCard(mine)}<p class="muted">Collected — enjoy! You paid ${money(mine.total_pence)}.</p>`;
+      box.innerHTML = `<h2 id="orderTitle">Your order</h2>${orderCard(mine)}<p class="muted">Collected — enjoy!${mine.total_pence ? ` You paid ${money(mine.total_pence)}.` : ''}</p>`;
       return;
     }
-    const picker = canOrder ? `<div class="qty-row">
-        <span class="qty-label">How many ${esc(many(p.unit_label || 'item'))}?</span>
+    if (mine && mine.status === 'paid') {
+      box.innerHTML = `<h2 id="orderTitle">Your order</h2>${orderCard(mine)}<p class="muted">${mine.total_pence ? `Paid ✓ ${money(mine.total_pence)}.` : 'Confirmed ✓'} To change your order, please contact the organizer.</p>`;
+      return;
+    }
+    if (mine && mine.status === 'pending') {
+      box.innerHTML = `<h2 id="orderTitle">Your order</h2><div class="plain-note"><b>Payment not finished.</b> ${mine.quantity} × ${esc(p.name)} is held for you for a few minutes.</div>
+        <div class="detail-actions"><a class="primary-btn big-btn" href="checkout.html?order=${encodeURIComponent(mine.payment_ref)}">💳 Finish paying ${money(mine.total_pence)}</a>
+        <button class="text-btn danger-link" type="button" id="cancelOrder">Cancel</button></div>`;
+      $('cancelOrder').addEventListener('click', cancelOrder);
+      return;
+    }
+    const picker = canOrder ? `${p.max_per_person === 1 ? `<p class="qty-label">1 ${esc(p.unit_label || 'item')} per person</p>` : `<div class="qty-row">
+        <span class="qty-label">How many ${esc(many(p.unit_label || 'item'))}?${p.max_per_person ? ` <small>(up to ${p.max_per_person})</small>` : ''}</span>
         <div class="qty-picker"><button type="button" class="qty-btn" id="qtyMinus" aria-label="One less">−</button>
           <input id="qtyInput" type="number" inputmode="numeric" min="1" max="${p.max_per_person || 1000}" value="${state.qty}" aria-label="Quantity">
           <button type="button" class="qty-btn" id="qtyPlus" aria-label="One more">+</button></div>
-      </div>
+      </div>`}
       <div class="price-break" id="priceBreak" aria-live="polite"></div>
+      ${p.unit_pence ? `<form class="promo-form" id="promoForm" novalidate><label for="promoInput">Promo code</label><input id="promoInput" autocomplete="off" placeholder="e.g. STUDENT20" value="${esc(state.promo?.code || '')}"><button class="outline-btn" type="submit">Apply</button><span id="promoMsg" role="status">${state.promo ? `✓ ${esc(state.promo.code)} applied — ${state.promo.percent}% off` : ''}</span></form>` : ''}
+      ${data.my_credits_pence > 0 && p.payment_mode === 'online' && p.unit_pence ? `<label class="use-credits"><input type="checkbox" id="useCredits" checked> Use my <b>${money(data.my_credits_pence)}</b> Community Credits</label>` : ''}
       <div class="detail-actions"><button class="primary-btn big-btn" type="button" id="placeOrder"></button>
         ${mine ? '<button class="text-btn danger-link" type="button" id="cancelOrder">Cancel my order</button>' : ''}</div>
-      <p class="muted small-note">No payment now. You pay when you collect${p.community_mode === 'group' ? ', and the price can still go down if more people order' : ''}.</p>` :
+      <p class="muted small-note">${!p.unit_pence ? 'Free — your QR code is ready straight away.' : p.payment_mode === 'online' ? 'You pay securely by card on the next step.' : `No payment now. You pay when you collect${p.community_mode === 'group' ? ', and the price can still go down if more people order' : ''}.`}</p>` :
       `<p class="muted">${e.is_past ? 'Orders have closed — the event has started.' : data.stats.sold_out ? 'Sorry, this product has sold out.' : 'Orders are paused.'}</p>`;
     box.innerHTML = `${mine ? `<h2 id="orderTitle">Your order</h2>${orderCard(mine)}<h3 class="change-title">Change how many</h3>` : `<h2 id="orderTitle">Order yours</h2>`}${picker}`;
     if (!canOrder) return;
     const set = n => {
       const max = p.max_per_person || 1000;
       state.qty = Math.max(1, Math.min(max, Number.isFinite(n) ? Math.round(n) : 1));
-      $('qtyInput').value = state.qty;
+      if ($('qtyInput')) $('qtyInput').value = state.qty;
       paint();
     };
-    $('qtyMinus').onclick = () => set(state.qty - 1);
-    $('qtyPlus').onclick = () => set(state.qty + 1);
-    $('qtyInput').oninput = () => { const n = parseInt($('qtyInput').value, 10); if (n >= 1) { state.qty = Math.min(n, p.max_per_person || 1000); paint(); } };
-    $('qtyInput').onchange = () => set(parseInt($('qtyInput').value, 10));
+    if ($('qtyInput')) {
+      $('qtyMinus').onclick = () => set(state.qty - 1);
+      $('qtyPlus').onclick = () => set(state.qty + 1);
+      $('qtyInput').oninput = () => { const n = parseInt($('qtyInput').value, 10); if (n >= 1) { state.qty = Math.min(n, p.max_per_person || 1000); paint(); } };
+      $('qtyInput').onchange = () => set(parseInt($('qtyInput').value, 10));
+    } else state.qty = 1;
     $('placeOrder').onclick = placeOrder;
     $('cancelOrder')?.addEventListener('click', cancelOrder);
+    $('promoForm')?.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const code = $('promoInput').value.trim();
+      if (!code) { state.promo = null; $('promoMsg').textContent = ''; paint(); return; }
+      try {
+        const d = await api(`/events/${e.id}/promo?code=${encodeURIComponent(code)}`);
+        state.promo = d.promo;
+        $('promoMsg').textContent = `✓ ${d.promo.code} applied — ${d.promo.percent}% off`;
+        $('promoMsg').className = 'ok';
+      } catch (err) {
+        state.promo = null;
+        $('promoMsg').textContent = err.message;
+        $('promoMsg').className = 'error';
+      }
+      paint();
+    });
   }
 
   function orderCard(o) {
@@ -199,7 +232,7 @@
       <div class="qr-ticket-info">
         <small>${esc(e.name)} · ${esc(formatDate(e.event_date))} ${esc(e.event_time)}</small>
         <strong class="order-qty">${o.quantity} × ${esc(p.name)}</strong>
-        <span>${o.status === 'collected' ? 'Paid' : 'To pay at collection'}: <b>${money(o.total_pence)}</b>${o.saving_pence > 0 ? ` <span class="save-pill">you save ${money(o.saving_pence)}</span>` : ''}${o.credits_pence > 0 ? ` <span class="save-pill credit-pill">💳 ${o.status === 'collected' ? 'earned' : 'earn'} ${money(o.credits_pence)} credits</span>` : ''}</span>
+        <span>${!o.total_pence ? '<b>Free</b>' : `${o.status === 'reserved' ? 'To pay at collection' : 'Paid'}: <b>${money(o.total_pence)}</b>`}${o.topup_pence ? ` <span class="save-pill credit-pill">💳 ${money(o.topup_pence)} back (group discount)</span>` : ''}${o.saving_pence > 0 ? ` <span class="save-pill">you save ${money(o.saving_pence)}</span>` : ''}${o.credits_pence > 0 ? ` <span class="save-pill credit-pill">💳 ${o.status === 'collected' ? 'earned' : 'earn'} ${money(o.credits_pence)} credits</span>` : ''}</span>
         <span>⌖ ${esc(e.venue)}</span>
         <code class="qr-code-text" title="Order code">${esc(o.code)}</code>
         <p class="qr-help">${o.status === 'collected' ? 'This order has been collected.' : `Show this QR code at the event. The organizer scans it and gives you ${plural(o.quantity, p.unit_label)}.`}</p>
@@ -214,9 +247,10 @@
     const others = st.sold - (mine?.quantity || 0);
     const timePercent = mine ? (mine.time_percent || 0) : (data.current_stage ? data.current_stage.percent : 0);
     const stageName = mine ? mine.stage : data.current_stage?.name;
-    const q = quote(p, state.qty, others, timePercent);
+    const promoPct = mine ? (mine.promo_percent || 0) : (state.promo?.percent || 0);
+    const q = quote(p, state.qty, others, timePercent, promoPct);
     const unit = p.unit_label || 'item';
-    const asCredits = p.reward_as === 'credits';
+    const asCredits = false;
     const each = Math.round((q.full_price_pence - q.discount_pence) / q.quantity);
     $('shopPrice').innerHTML = asCredits
       ? `<span class="price-now">${money(p.unit_pence)}</span><span class="price-per">each</span>${q.credits_pence ? `<span class="save-pill credit-pill">💳 earn ${money(Math.round(q.credits_pence / q.quantity))} credits each</span>` : ''}`
@@ -232,7 +266,7 @@
     const full = q.full_price_pence;
     const afterTime = Math.round(full * (100 - q.time_percent) / 100);
     const afterQty = Math.round(afterTime * (100 - q.qty_percent) / 100);
-    const afterGroup = full - q.discount_pence;
+    const afterGroup = Math.round(afterQty * (100 - q.group_percent) / 100);
     const tag = asCredits ? ' <em>as credits</em>' : '';
     if (pb) {
       const unlocks = st.next_volume && others + state.qty >= st.next_volume.min && st.sold < st.next_volume.min;
@@ -240,6 +274,7 @@
         ${q.time_percent ? `<div class="pb-row is-save"><span>⏰ ${esc(stageName || 'Early order')}: ${q.time_percent}% off${tag}</span><span>−${money(full - afterTime)}</span></div>` : ''}
         ${q.qty_percent ? `<div class="pb-row is-save"><span>🛒 Buying ${q.quantity}: ${q.qty_percent}% off${tag}</span><span>−${money(afterTime - afterQty)}</span></div>` : ''}
         ${q.group_percent ? `<div class="pb-row is-save"><span>👥 Everyone together: ${q.group_percent}% off${tag}</span><span>−${money(afterQty - afterGroup)}</span></div>` : ''}
+        ${promoPct ? `<div class="pb-row is-save"><span>🏷️ Promo ${esc(mine ? mine.promo_code || '' : state.promo.code)}: ${promoPct}% off</span><span>−${money(afterGroup - q.total_pence)}</span></div>` : ''}
         <div class="pb-row pb-total"><span>You pay at collection</span><span>${money(q.total_pence)}</span></div>
         ${asCredits && q.discount_pence ? `<div class="pb-row is-credit"><span>💳 Your discounts, back as credits</span><span>+${money(q.discount_pence)}</span></div>` : ''}
         ${q.member_credits_pence ? `<div class="pb-row is-credit"><span>🤝 Members' reward: ${q.member_percent}% back</span><span>+${money(q.member_credits_pence)}</span></div>` : ''}
@@ -249,9 +284,10 @@
     }
     void each;
     const btn = $('placeOrder');
+    const verb = !p.unit_pence ? 'Get' : p.payment_mode === 'online' ? 'Pay for' : 'Order';
     if (btn) btn.textContent = mine
       ? (state.qty === mine.quantity ? `Keep ${plural(state.qty, unit)}` : `Update to ${plural(state.qty, unit)} · ${money(q.total_pence)}`)
-      : `Order ${plural(state.qty, unit)} · ${money(q.total_pence)}`;
+      : `${verb} ${plural(state.qty, unit)}${p.unit_pence ? ` · ${money(q.total_pence)}` : ' — free'}`;
     if (btn && mine) btn.disabled = state.qty === mine.quantity;
     $('saveOrderQr')?.addEventListener('click', () => CC.downloadQr?.(mine.code, `order-${mine.code}.png`));
   }
@@ -265,7 +301,9 @@
     const btn = $('placeOrder'); btn.disabled = true;
     const had = !!data.my_order;
     try {
-      const d = await api(`/events/${e.id}/order`, { method: 'PUT', body: { quantity: state.qty } });
+      const d = await api(`/events/${e.id}/order`, { method: 'PUT', body: { quantity: state.qty, use_credits: $('useCredits') ? $('useCredits').checked : false, promo_code: state.promo?.code || undefined } });
+      if (d.checkout_url) { location.href = d.checkout_url; return; }
+      if (!had) { CC.refreshSummary?.(); location.href = `going.html?event=${e.id}`; return; }
       CC.celebrate?.(had ? 1800 : 3000);
       CC.refreshSummary?.();
       toast(d.message, 'success');
@@ -306,6 +344,13 @@
         return;
       }
       render(e, data, reload);
+      if (CC.params().get('paid') === '1' && data.my_order && data.my_order.status === 'paid') {
+        CC.celebrate?.(3000);
+        toast('Payment received — your QR code is ready.', 'success');
+        CC.refreshSummary?.();
+        try { history.replaceState(null, '', `event.html?id=${e.id}`); } catch { /* ignore */ }
+        setTimeout(() => document.getElementById('orderCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400);
+      }
     }
   };
 })();

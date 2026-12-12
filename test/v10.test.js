@@ -45,7 +45,7 @@ test('organizer adds one product with three discounts; the event becomes a produ
     name: 'Tomato plant', unit_label: 'plant', details: 'Healthy young tomato plant in a 9 cm pot.', unit_price: '2.00',
     time_tiers: [{ name: 'Early bird', until: `${isoDate(3)}T23:59`, percent: 20 }, { name: 'Mid bird', until: `${isoDate(6)}T23:59`, percent: 10 }],
     qty_tiers: [{ min: 3, percent: 10 }, { min: 6, percent: 20 }], volume_tiers: [{ min: 10, percent: 10 }, { min: 20, percent: 25 }],
-    stock: 25, max_per_person: 8
+    stock: 25, max_per_person: 8, payment_mode: 'collection'
   } });
   assert.equal(r.status, 200, r.text);
   assert.equal(r.body.product.unit_pence, 200);
@@ -147,61 +147,57 @@ test('participant can cancel a reserved order; a random code is rejected', async
   assert.equal(bad.status, 404);
 });
 
-test("members' reward as credits: everyone pays the normal price and earns credits; credits are spent at the next collection", async () => {
+test("members' reward: every member earns credits on every order, spent at their next collection", async () => {
   const ev = await api('POST', '/api/events', { token: S.org, body: { community_id: S.community, name: 'Seed Swap', event_date: isoDate(12), event_time: '10:00', venue: 'Albert Park' } });
   const id = ev.body.event.id;
-  const r = await api('PUT', `/api/events/${id}/product`, { token: S.org, body: {
+  const r = await api('PUT', `/api/events/${id}/product`, { token: S.org, body: { payment_mode: 'collection',
     name: 'Seed packet', unit_label: 'packet', unit_price: '1.00',
     time_tiers: [{ name: 'Early bird', until: `${isoDate(2)}T23:59`, percent: 20 }],
-    qty_tiers: [{ min: 5, percent: 10 }], community_mode: 'members', member_percent: 10, reward_as: 'credits', volume_tiers: [{ min: 5, percent: 50 }]
+    qty_tiers: [{ min: 5, percent: 10 }], community_mode: 'members', member_percent: 10, volume_tiers: [{ min: 5, percent: 50 }]
   } });
   assert.equal(r.status, 200, r.text);
   assert.equal(r.body.product.community_mode, 'members');
   assert.deepEqual(r.body.product.volume_tiers, [], 'group steps are ignored in members mode');
   const o = await order(S.cat, id, 5);
   assert.equal(o.status, 201);
-  // Pays the full £5.00; discounts come back as credits: 500 - (100 x .8 x .9 = 72 x 5 = 360) = 140, plus 10% of £5.00 = 50 → 190
-  assert.equal(o.body.order.total_pence, 500);
-  assert.equal(o.body.order.credits_pence, 190);
+  // Time and quantity come off the price: 100 x .8 x .9 = 72 each → 360; members' reward 10% of 360 = 36 as credits
+  assert.equal(o.body.order.total_pence, 360);
+  assert.equal(o.body.order.credits_pence, 36);
   const c = await api('POST', `/api/orders/${o.body.order.code}/collect`, { token: S.org });
-  assert.equal(c.body.credits_earned_pence, 190);
-  assert.equal(c.body.cash_pence, 500);
+  assert.equal(c.body.credits_earned_pence, 36);
+  assert.equal(c.body.cash_pence, 360);
   const mine = (await api('GET', '/api/credits/mine', { token: S.cat })).body;
-  assert.equal(mine.balances[0].balance_pence, 190);
-  assert.equal(mine.balances[0].community_name, 'Linthorpe Gardeners');
+  assert.equal(mine.balances.find(b => b.community_name === 'Linthorpe Gardeners').balance_pence, 36);
 
-  // Next order in the same community: credits are offered and spent at collection.
   const ev2 = await api('POST', '/api/events', { token: S.org, body: { community_id: S.community, name: 'Bulb Day', event_date: isoDate(14), event_time: '10:00', venue: 'Albert Park' } });
   const id2 = ev2.body.event.id;
-  await api('PUT', `/api/events/${id2}/product`, { token: S.org, body: { name: 'Tulip bulbs', unit_price: '3', community_mode: 'none' } });
+  await api('PUT', `/api/events/${id2}/product`, { token: S.org, body: { payment_mode: 'collection', name: 'Tulip bulbs', unit_price: '3', community_mode: 'none' } });
   const o2 = await order(S.cat, id2, 1);
   const scan = await api('GET', `/api/orders/${o2.body.order.code}`, { token: S.org });
-  assert.equal(scan.body.order.credits_balance_pence, 190);
-  assert.equal(scan.body.order.credits_usable_pence, 190);
+  assert.equal(scan.body.order.credits_usable_pence, 36);
   const c2 = await api('POST', `/api/orders/${o2.body.order.code}/collect`, { token: S.org, body: { use_credits: true } });
-  assert.equal(c2.body.cash_pence, 110);
-  assert.equal(c2.body.credits_used_pence, 190);
-  assert.equal((await api('GET', '/api/credits/mine', { token: S.cat })).body.total_pence, 0);
+  assert.equal(c2.body.cash_pence, 264);
+  assert.equal(c2.body.credits_used_pence, 36);
 });
 
 test('time stages: once a stage ends the next one applies, and after the last one it is the normal price', async () => {
   const ev = await api('POST', '/api/events', { token: S.org, body: { community_id: S.community, name: 'Compost Day', event_date: isoDate(20), event_time: '10:00', venue: 'Albert Park' } });
   const id = ev.body.event.id;
   const past = `${isoDate(-1)}T09:00`;
-  const r = await api('PUT', `/api/events/${id}/product`, { token: S.org, body: { name: 'Compost bag', unit_price: '4', community_mode: 'none',
+  const r = await api('PUT', `/api/events/${id}/product`, { token: S.org, body: { payment_mode: 'collection', name: 'Compost bag', unit_price: '4', community_mode: 'none',
     time_tiers: [{ name: 'Early bird', until: past, percent: 30 }, { name: 'Mid bird', until: `${isoDate(5)}T23:59`, percent: 15 }, { name: 'Late bird', until: `${isoDate(10)}T23:59`, percent: 5 }] } });
   assert.equal(r.status, 200, r.text);
   const d = (await api('GET', `/api/events/${id}/product?qty=1`)).body;
   assert.equal(d.current_stage.name, 'Mid bird');
   assert.equal(d.quote.unit_pence, 340);
-  const late = await api('PUT', `/api/events/${id}/product`, { token: S.org, body: { name: 'Compost bag', unit_price: '4', time_tiers: [{ name: 'Early bird', until: `${isoDate(25)}T09:00`, percent: 30 }] } });
+  const late = await api('PUT', `/api/events/${id}/product`, { token: S.org, body: { payment_mode: 'collection', name: 'Compost bag', unit_price: '4', time_tiers: [{ name: 'Early bird', until: `${isoDate(25)}T09:00`, percent: 30 }] } });
   assert.equal(late.status, 400, 'a stage cannot end after the event starts');
 });
 
 test('together we save: people who collected before a new step unlocked are topped up, so everyone gets the same discount', async () => {
   const ev = await api('POST', '/api/events', { token: S.org, body: { community_id: S.community, name: 'Choc Night', event_date: isoDate(15), event_time: '18:00', venue: 'Hall' } });
   const id = ev.body.event.id;
-  await api('PUT', `/api/events/${id}/product`, { token: S.org, body: { name: 'Chocolate', unit_price: '1', community_mode: 'group', volume_tiers: [{ min: 3, percent: 20 }] } });
+  await api('PUT', `/api/events/${id}/product`, { token: S.org, body: { payment_mode: 'collection', name: 'Chocolate', unit_price: '1', community_mode: 'group', volume_tiers: [{ min: 3, percent: 20 }] } });
   const early = await order(S.ana, id, 1);
   const c = await api('POST', `/api/orders/${early.body.order.code}/collect`, { token: S.org, body: { use_credits: false } });
   assert.equal(c.body.cash_pence, 100, 'paid full price before the step unlocked');
@@ -238,11 +234,66 @@ test('header summary: communities, tickets, orders, credits and credits still to
   assert.equal(typeof s.credits_pence, 'number');
   assert.equal(typeof s.pending_credits_pence, 'number');
   const ev = await api('POST', '/api/events', { token: S.org, body: { community_id: S.community, name: 'Pot Day', event_date: isoDate(17), event_time: '10:00', venue: 'Hall' } });
-  await api('PUT', `/api/events/${ev.body.event.id}/product`, { token: S.org, body: { name: 'Pot', unit_price: '2', community_mode: 'members', member_percent: 10 } });
+  await api('PUT', `/api/events/${ev.body.event.id}/product`, { token: S.org, body: { payment_mode: 'collection', name: 'Pot', unit_price: '2', community_mode: 'members', member_percent: 10 } });
   await order(S.cat, ev.body.event.id, 5);
   const s2 = (await api('GET', '/api/me/summary', { token: S.cat })).body;
   assert.equal(s2.pending_credits_pence, s.pending_credits_pence + 100);
   assert.equal(s2.orders, s.orders + 1);
   const cr = (await api('GET', '/api/credits/mine', { token: S.cat })).body;
   assert.ok(cr.pending.some(x => x.product_name === 'Pot' && x.credits_pence === 100));
+});
+
+test('pay online when ordering: checkout, commission recorded, order scanned as paid, included in payouts and admin', async () => {
+  const ev = await api('POST', '/api/events', { token: S.org, body: { community_id: S.community, name: 'Choc Class', event_date: isoDate(18), event_time: '11:00', venue: 'Uni' } });
+  const id = ev.body.event.id;
+  const set = await api('PUT', `/api/events/${id}/product`, { token: S.org, body: { name: 'Chocolate', unit_label: 'chocolate', unit_price: '1', stock: 50, max_per_person: 5,
+    community_mode: 'group', volume_tiers: [{ min: 4, percent: 25 }] } });
+  assert.equal(set.body.product.payment_mode, 'online', 'online is the default');
+  const o = await api('PUT', `/api/events/${id}/order`, { token: S.ben, body: { quantity: 2, use_credits: false } });
+  assert.equal(o.status, 201, o.text);
+  assert.match(o.body.checkout_url, /^\/checkout\.html\?order=demo_o_/);
+  assert.equal(o.body.order.status, 'pending');
+  const ref = o.body.checkout_url.split('order=')[1];
+  const scanEarly = await api('GET', `/api/orders/${o.body.order.code}`, { token: S.org });
+  assert.equal(scanEarly.status, 402, 'an unpaid order cannot be collected');
+  const sum = await api('GET', `/api/order-payments/${ref}`, { token: S.ben });
+  assert.equal(sum.body.order.amount_pence, 200);
+  const bad = await api('POST', `/api/order-payments/demo/${ref}`, { token: S.ben, body: { card_number: '4000 0000 0000 0002', expiry: '12/30', cvc: '123', name: 'Ben' } });
+  assert.equal(bad.status, 402);
+  const pay = await api('POST', `/api/order-payments/demo/${ref}`, { token: S.ben, body: { card_number: '4242 4242 4242 4242', expiry: '12/30', cvc: '123', name: 'Ben' } });
+  assert.equal(pay.status, 200, pay.text);
+  assert.equal(pay.body.paid, true);
+  const again = await api('PUT', `/api/events/${id}/order`, { token: S.ben, body: { quantity: 3 } });
+  assert.equal(again.status, 400, 'a paid order cannot be changed online');
+  // Commission: the sale is recorded for the platform (10%) and the organizer.
+  const list = (await api('GET', `/api/events/${id}/orders`, { token: S.org })).body;
+  assert.equal(list.totals.paid_online_pence, 200);
+  assert.equal(list.totals.fee_so_far_pence, 20);
+  // Someone else orders 2 → 4 in total → 25% for everyone; Ben already paid, so he gets 50p back as credits.
+  const before = (await api('GET', '/api/credits/mine', { token: S.ben })).body.total_pence;
+  const o2 = await api('PUT', `/api/events/${id}/order`, { token: S.cat, body: { quantity: 2, use_credits: false } });
+  assert.equal(o2.body.unlocked.percent, 25);
+  assert.equal(o2.body.order.total_pence, 150);
+  assert.equal((await api('GET', '/api/credits/mine', { token: S.ben })).body.total_pence - before, 50);
+  // Scanning a paid order: nothing to pay, just hand over.
+  const c = await api('POST', `/api/orders/${o.body.order.code}/collect`, { token: S.org });
+  assert.equal(c.body.cash_pence, 0);
+  assert.match(c.body.message, /Paid online/);
+  // Admin sees it in platform revenue.
+  const admin = await api('POST', '/api/auth/login', { body: { email: process.env.ADMIN_EMAIL || 'admin@communityconnect.local', password: process.env.ADMIN_PASSWORD || 'Admin12345' } });
+  if (admin.status === 200) {
+    const d = (await api('GET', '/api/admin/overview', { token: admin.body.token })).body;
+    assert.ok(d.payouts.some(p => p.event_id === id), 'the product event appears in organizer payouts');
+  }
+});
+
+test('free item (e.g. a free ticket): confirmed straight away with no payment', async () => {
+  const ev = await api('POST', '/api/events', { token: S.org, body: { community_id: S.community, name: 'Free Talk', event_date: isoDate(19), event_time: '18:00', venue: 'Hall' } });
+  const id = ev.body.event.id;
+  const r = await api('PUT', `/api/events/${id}/product`, { token: S.org, body: { name: 'Ticket', unit_label: 'ticket', unit_price: '0', max_per_person: 1 } });
+  assert.equal(r.status, 200, r.text);
+  const o = await api('PUT', `/api/events/${id}/order`, { token: S.ana, body: { quantity: 1 } });
+  assert.equal(o.status, 201, o.text);
+  assert.equal(o.body.order.status, 'paid');
+  assert.equal(o.body.checkout_url, undefined);
 });

@@ -74,6 +74,17 @@ Suggested demo:
 3. **Participant** — *Events* → open your event → *Log in / Register to take part* → create a participant account → **Join** (step 1) → **Register** (step 2). *My dashboard* shows the community and the event.
 4. **Persistence** — stop the server (Ctrl+C), `npm start` again, log in: everything is still there.
 
+## What's new in v13: one kind of event, online payment for everything (Glen's feedback)
+
+- **Logged out, "For organizers" makes sense.** Instead of greyed-out forms that looked like a broken mock-up, visitors see what organizers can do, with **Create an organizer account** and **Log in**.
+- **One kind of event.** Every event sells one item, a **🎟️ ticket** or a **🛍️ product** (chocolates, medals, gift bags). *Publish an event* → *What do people get?* → *Ticket* or *Product* (a preset: a ticket starts at 1 per person with a plain price). Same page, same QR code, same discounts, same checkout and the same scanner for both. The demo's upcoming ticket events were converted. Older ticket bookings still work.
+- **Pay online when ordering** (default): the built-in test card checkout (or Stripe if configured). The platform's 10% is taken automatically, and the sale appears in the **admin's Organizer payouts** (released after the event with "Mark as paid"), in **organizer analytics** and in the event's **Orders & money** panel (paid online, to collect, fee, yours after the fee, profit). Organizers can choose **pay at the event (cash)** instead; then the 10% is deducted from their next payout.
+- **Simpler credits.** Early-bird stages, quantity discounts and promo codes come **off the price** when you pay. Credits are only for:
+  - (1) the **group target**: if a milestone is reached after you've paid, the difference comes back as credits, because a card payment can't be partly refunded, so everyone ends up with the same discount;
+  - (2) the optional **members' reward**.
+- **Promo codes** work for all events: the organizer creates them under *My events → % Promo codes*, and buyers enter them on the event page.
+- **Your order is your ticket**: it shows on My page, My tickets, the "You're going" page and in "Your next event".
+
 ## What's new in v12: same discount for everyone, credits everywhere, easier to find your things
 
 - **The same group discount for everyone.** When the community reaches a "Together we save" milestone, everyone gets the extra discount, whether they ordered or collected first or last. People who had already collected get the difference back automatically as Community Credits ("Group discount top-up").

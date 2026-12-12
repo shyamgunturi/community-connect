@@ -13,11 +13,13 @@
   /** One big event card with exactly one clear action. */
   function eventCard(e) {
     const { day, month } = dateParts(e.event_date);
-    const priceLabel = e.product ? `${money(e.product.now_pence)} each` : e.price_pence ? money(e.current_price_pence) : 'Free';
+    const priceLabel = e.product ? (e.product.is_ticket ? (e.product.now_pence ? money(e.product.now_pence) : 'Free') : `${money(e.product.now_pence)} each`) : e.price_pence ? money(e.current_price_pence) : 'Free';
     let action;
     if (e.registered) action = `<a class="primary-btn going-btn" href="going.html?event=${e.id}">✓ You're going · Show ticket</a>`;
     else if (e.is_full) action = `<a class="outline-btn" href="event.html?id=${e.id}">Full · Join the waitlist</a>`;
-    else if (e.product) action = `<a class="primary-btn" href="event.html?id=${e.id}">🛍️ Choose how many</a>`;
+    else if (e.product) action = e.product.is_ticket
+      ? `<a class="primary-btn" href="event.html?id=${e.id}">🎟️ Get a ticket · ${e.product.now_pence ? money(e.product.now_pence) : 'Free'}</a>`
+      : `<a class="primary-btn" href="event.html?id=${e.id}">🛍️ Choose how many</a>`;
     else if (e.price_pence) action = `<a class="primary-btn" href="event.html?id=${e.id}">Get a ticket · ${esc(priceLabel)}</a>`;
     else action = `<button class="primary-btn" type="button" data-book="${e.id}">Book my place · Free</button>`;
     return `<article class="member-event${e.registered ? ' is-going' : ''}">

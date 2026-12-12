@@ -41,12 +41,13 @@
   function renderOrders(orders) {
     let box = $('ordersList');
     if (!box) { box = document.createElement('div'); box.id = 'ordersList'; $('ticketsList').before(box); }
-    const up = (orders || []).filter(o => o.status === 'reserved');
-    box.innerHTML = up.length ? `<h2 class="orders-heading">🛍️ Your orders</h2>${up.map((o, i) => `<article class="ticket-entry">
+    // Paid / reserved orders show in the main tickets list (their order is their ticket); only unfinished payments here.
+    const up = (orders || []).filter(o => o.status === 'pending');
+    box.innerHTML = up.length ? `<h2 class="orders-heading">⏳ Payment not finished</h2>${up.map((o, i) => `<article class="ticket-entry">
         ${CC.ticketCard({ code: o.code, event_name: `${o.quantity} × ${o.product_name}`, community_name: o.event_name, event_date: o.event_date, event_time: o.event_time, venue: o.venue, holder: CC.user?.name, ticket_type: 'order', amount_pence: o.total_pence })}
         <p class="muted">To pay when you collect: <b>${CC.money(o.total_pence)}</b> (${CC.money(o.unit_pence)} each). Show this QR code and the organizer gives you ${o.quantity}.</p>
-        <div class="detail-actions"><button class="primary-btn" type="button" data-order-full="${i}">⛶ Show at the event</button><a class="outline-btn" href="event.html?id=${o.event_id}">Change order</a></div>
-      </article>`).join('')}<h2 class="orders-heading">🎟 Your tickets</h2>` : '';
+        <div class="detail-actions"><a class="primary-btn" href="checkout.html?order=${encodeURIComponent(o.payment_ref)}">💳 Finish paying</a><a class="outline-btn" href="event.html?id=${o.event_id}">Event page</a></div>
+      </article>`).join('')}<h2 class="orders-heading">🎟 Your tickets &amp; orders</h2>` : '';
     box.onclick = ev => {
       const b = ev.target.closest('[data-order-full]');
       if (!b) return;

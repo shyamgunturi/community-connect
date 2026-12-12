@@ -325,6 +325,54 @@ const migrations = [
   db => {
     addColumn(db, 'event_registrations', 'credits_used_pence', 'INTEGER NOT NULL DEFAULT 0');
     addColumn(db, 'event_products', 'cost_pence', 'INTEGER'); // what one item costs the organizer (for the profit planner)
+  },
+  // 11 — one kind of event: every event sells one item (a ticket or a product), paid online when ordering
+  //      (commission taken automatically) or at the event. Free items are allowed. Orders can be pending/paid.
+  db => {
+    db.exec(`
+      CREATE TABLE event_products_v11(
+        event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+        name TEXT NOT NULL, details TEXT DEFAULT '', images TEXT DEFAULT '[]', unit_label TEXT DEFAULT 'item',
+        unit_pence INTEGER NOT NULL CHECK(unit_pence >= 0),
+        early_pence INTEGER, early_until TEXT, qty_tiers TEXT DEFAULT '[]', volume_tiers TEXT DEFAULT '[]',
+        stock INTEGER, max_per_person INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        time_tiers TEXT DEFAULT '[]', community_mode TEXT NOT NULL DEFAULT 'group', member_percent INTEGER,
+        reward_as TEXT NOT NULL DEFAULT 'price', cost_pence INTEGER,
+        payment_mode TEXT NOT NULL DEFAULT 'online'
+      );
+      INSERT INTO event_products_v11(event_id, name, details, images, unit_label, unit_pence, early_pence, early_until, qty_tiers, volume_tiers, stock, max_per_person,
+        created_at, updated_at, time_tiers, community_mode, member_percent, reward_as, cost_pence, payment_mode)
+        SELECT event_id, name, details, images, unit_label, unit_pence, early_pence, early_until, qty_tiers, volume_tiers, stock, max_per_person,
+          created_at, updated_at, time_tiers, community_mode, member_percent, 'price', cost_pence, 'collection' FROM event_products;
+      DROP TABLE event_products;
+      ALTER TABLE event_products_v11 RENAME TO event_products;
+
+      CREATE TABLE product_orders_v11(
+        id INTEGER PRIMARY KEY,
+        event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        quantity INTEGER NOT NULL CHECK(quantity > 0),
+        code TEXT NOT NULL UNIQUE,
+        early INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'reserved' CHECK(status IN('pending','reserved','paid','collected','cancelled')),
+        amount_pence INTEGER, collected_at TEXT, collected_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        time_percent INTEGER NOT NULL DEFAULT 0, time_stage TEXT,
+        credits_used_pence INTEGER NOT NULL DEFAULT 0, credits_earned_pence INTEGER NOT NULL DEFAULT 0,
+        payment_ref TEXT, paid_at TEXT, paid_online INTEGER NOT NULL DEFAULT 0
+      );
+      INSERT INTO product_orders_v11(id, event_id, user_id, quantity, code, early, status, amount_pence, collected_at, collected_by, created_at, updated_at,
+        time_percent, time_stage, credits_used_pence, credits_earned_pence)
+        SELECT id, event_id, user_id, quantity, code, early, status, amount_pence, collected_at, collected_by, created_at, updated_at,
+          time_percent, time_stage, credits_used_pence, credits_earned_pence FROM product_orders;
+      DROP TABLE product_orders;
+      ALTER TABLE product_orders_v11 RENAME TO product_orders;
+      CREATE INDEX IF NOT EXISTS idx_orders_event ON product_orders(event_id, status);
+      CREATE INDEX IF NOT EXISTS idx_orders_user ON product_orders(user_id, status);
+      CREATE INDEX IF NOT EXISTS idx_orders_ref ON product_orders(payment_ref);
+    `);
+    addColumn(db, 'product_orders', 'topup_pence', 'INTEGER NOT NULL DEFAULT 0'); // group-discount top-ups already given as credits
+    addColumn(db, 'product_orders', 'promo_code', 'TEXT');
+    addColumn(db, 'product_orders', 'promo_percent', 'INTEGER NOT NULL DEFAULT 0');
   }
 ];
 
@@ -740,16 +788,58 @@ function ensureDemoShop(db) {
       const eventId = Number(db.prepare(`INSERT INTO events(community_id, name, event_date, event_time, venue, description, image_url, price_pence, capacity, sale_mode, status, created_at)
         VALUES(?, ?, ?, ?, ?, ?, ?, 0, NULL, 'product', 'published', ?)`).run(c.id, d.name, isoDate(d.days), d.time, d.venue, d.desc, p.images[0] || '', sqlDate(-5)).lastInsertRowid);
       const stages = p.stages.map(([name, days, percent]) => ({ name, until: `${isoDate(days)}T23:59`, percent }));
-      db.prepare(`INSERT INTO event_products(event_id, name, details, images, unit_label, unit_pence, time_tiers, qty_tiers, volume_tiers, community_mode, member_percent, reward_as, stock, max_per_person, cost_pence, created_at, updated_at)
-        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(eventId, p.name, p.details, JSON.stringify(p.images), p.unit_label, p.unit, JSON.stringify(stages),
-        JSON.stringify(p.qty), JSON.stringify(p.mode === 'group' ? p.volume : []), p.mode, p.member || null, p.reward, p.stock, p.max, p.cost ?? Math.round(p.unit * 0.5), sqlDate(-5), sqlDate(-5));
+      db.prepare(`INSERT INTO event_products(event_id, name, details, images, unit_label, unit_pence, time_tiers, qty_tiers, volume_tiers, community_mode, member_percent, reward_as,
+          payment_mode, stock, max_per_person, cost_pence, created_at, updated_at)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'price', 'online', ?, ?, ?, ?, ?)`).run(eventId, p.name, p.details, JSON.stringify(p.images), p.unit_label, p.unit, JSON.stringify(stages),
+        JSON.stringify(p.qty), JSON.stringify(p.mode === 'group' ? p.volume : []), p.mode, p.member || null, p.stock, p.max, p.cost ?? Math.round(p.unit * 0.5), sqlDate(-5), sqlDate(-5));
+      // Seeded buyers paid online in the first stage, at the group discount everyone now gets.
+      const total = p.orders.reduce((a, q) => a + q, 0);
+      const best = (tiers, n) => tiers.filter(t => n >= t.min).reduce((a, t) => Math.max(a, t.percent), 0);
+      const group = p.mode === 'group' ? best(p.volume, total) : 0;
       p.orders.slice(0, participants.length).forEach((qty, i) => {
         const uid = participants[(i * 7 + eventId) % participants.length];
         if (db.prepare('SELECT 1 FROM product_orders WHERE event_id = ? AND user_id = ?').get(eventId, uid)) return;
         db.prepare('INSERT OR IGNORE INTO memberships(user_id, community_id, joined_at) VALUES(?, ?, ?)').run(uid, c.id, sqlDate(-4));
-        db.prepare(`INSERT INTO product_orders(event_id, user_id, quantity, code, early, time_percent, time_stage, status, created_at, updated_at)
-          VALUES(?, ?, ?, ?, 1, ?, ?, 'reserved', ?, ?)`).run(eventId, uid, qty, `ord-${require('crypto').randomBytes(8).toString('hex')}`, stages[0].percent, stages[0].name, sqlDate(-4 + (i % 4)), sqlDate(-4 + (i % 4)));
+        const amount = Math.round(p.unit * (100 - stages[0].percent) / 100 * (100 - best(p.qty, qty)) / 100 * (100 - group) / 100) * qty;
+        const code = `ord-${require('crypto').randomBytes(8).toString('hex')}`;
+        const at = sqlDate(-4 + (i % 4));
+        db.prepare(`INSERT INTO product_orders(event_id, user_id, quantity, code, early, time_percent, time_stage, status, amount_pence, paid_online, paid_at, payment_ref, created_at, updated_at)
+          VALUES(?, ?, ?, ?, 1, ?, ?, 'paid', ?, 1, ?, ?, ?, ?)`).run(eventId, uid, qty, code, stages[0].percent, stages[0].name, amount, at, `card:${code}`, at, at);
+        db.prepare(`INSERT OR REPLACE INTO event_registrations(user_id, event_id, registered_at, amount_pence, ticket_type, list_price_pence, payment_status, payment_ref, paid_at)
+          VALUES(?, ?, ?, ?, 'product', ?, 'paid', ?, ?)`).run(uid, eventId, at, amount, p.unit * qty, `card:${code}`, at);
       });
+    })();
+  }
+}
+
+/**
+ * One kind of event: upcoming old-style ticket events become one-item events whose item is a "ticket".
+ * Existing bookings become paid (or free) orders; the booking rows stay as the sale record for commission and payouts.
+ */
+function ensureUnifiedTickets(db) {
+  const today = isoDate(0);
+  // Only the demo data (run by the demo organizers); real organizers' events are left alone.
+  const events = db.prepare(`SELECT e.* FROM events e JOIN communities c ON c.id = e.community_id JOIN users u ON u.id = c.owner_id
+    WHERE e.sale_mode = 'ticket' AND e.status = 'published' AND e.event_date >= ? AND u.email LIKE '%communityconnect.local'
+    AND NOT EXISTS (SELECT 1 FROM event_products p WHERE p.event_id = e.id)`).all(today);
+  for (const e of events) {
+    db.transaction(() => {
+      const stages = e.early_price_pence != null && e.early_until && e.price_pence > 0 && e.early_until > `${today}T00:00`
+        ? [{ name: 'Early bird', until: e.early_until, percent: Math.max(1, Math.min(90, Math.round((1 - e.early_price_pence / e.price_pence) * 100))) }] : [];
+      db.prepare(`INSERT INTO event_products(event_id, name, details, images, unit_label, unit_pence, time_tiers, qty_tiers, volume_tiers, community_mode, member_percent, reward_as,
+          payment_mode, stock, max_per_person, cost_pence, created_at, updated_at)
+        VALUES(?, 'Ticket', ?, '[]', 'ticket', ?, ?, '[]', '[]', 'none', NULL, 'price', 'online', ?, 4, NULL, datetime('now'), datetime('now'))`)
+        .run(e.id, 'Your place at the event. Show the QR code at the door.', e.price_pence || 0, JSON.stringify(stages), e.capacity || null);
+      db.prepare("DELETE FROM event_registrations WHERE event_id = ? AND payment_status NOT IN ('paid', 'free')").run(e.id);
+      for (const r of db.prepare('SELECT * FROM event_registrations WHERE event_id = ?').all(e.id)) {
+        const code = `ord-${require('crypto').randomBytes(8).toString('hex')}`;
+        db.prepare(`INSERT INTO product_orders(event_id, user_id, quantity, code, early, time_percent, time_stage, status, amount_pence, paid_online, paid_at, payment_ref,
+            collected_at, created_at, updated_at)
+          VALUES(?, ?, 1, ?, 0, 0, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`).run(e.id, r.user_id, code, r.attended ? 'collected' : 'paid', r.amount_pence || 0,
+          r.payment_status === 'paid' ? 1 : 0, r.paid_at || r.registered_at, `card:${code}`, r.attended ? r.checked_in_at : null, r.registered_at, r.registered_at);
+        db.prepare("UPDATE event_registrations SET ticket_type = 'product' WHERE user_id = ? AND event_id = ?").run(r.user_id, e.id);
+      }
+      db.prepare("UPDATE events SET sale_mode = 'product' WHERE id = ?").run(e.id);
     })();
   }
 }
@@ -789,7 +879,7 @@ function refreshDemoExtras(db, feePercent = 10) {
   const owner = db.prepare("SELECT id FROM users WHERE email = 'demo-organizer@communityconnect.local'").get();
   if (!owner) return;
   if (!refreshDemoExtras.done) { refreshDemoExtras.done = new WeakSet(); }
-  if (!refreshDemoExtras.done.has(db)) { ensureDemoContent(db, owner, feePercent); ensureDemoReports(db, owner.id); ensureDemoStories(db); ensureDemoShop(db); refreshDemoExtras.done.add(db); }
+  if (!refreshDemoExtras.done.has(db)) { ensureDemoContent(db, owner, feePercent); ensureDemoReports(db, owner.id); ensureDemoStories(db); ensureDemoShop(db); if (process.env.UNIFY_DEMO_TICKETS !== '0') ensureUnifiedTickets(db); refreshDemoExtras.done.add(db); }
   const tc = db.prepare("SELECT id FROM communities WHERE name = 'Teesside Tech Collective' AND owner_id = ?").get(owner.id);
   const nowD = new Date();
   const nowLocal = localStamp(nowD);
