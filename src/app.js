@@ -107,7 +107,8 @@ function createApp({ db, config }) {
   const money = pence => `£${((pence || 0) / 100).toFixed(2).replace(/\.00$/, '')}`;
   const today = () => v.todayIso();
   const now = () => v.nowTime();
-  const UPCOMING = '(e.event_date > ? OR (e.event_date = ? AND e.event_time >= ?))';
+  // Still listed while it is running: an event leaves "upcoming" when it ENDS (its end time), not when it starts.
+  const UPCOMING = "(e.event_date > ? OR (e.event_date = ? AND COALESCE(NULLIF(e.end_time, ''), e.event_time) >= ?))";
   // Moderation: events hidden by the admin, and everything run by a suspended organizer, are kept out of public lists.
   const OWNER_ACTIVE = 'NOT EXISTS (SELECT 1 FROM users su WHERE su.id = c.owner_id AND su.suspended_at IS NOT NULL)';
   const EVENT_VISIBLE = `e.hidden_at IS NULL AND ${OWNER_ACTIVE}`;
@@ -311,6 +312,7 @@ function createApp({ db, config }) {
       time_range: e.event_time ? (e.end_time ? `${e.event_time}–${e.end_time}` : e.event_time) : '',
       starts_at: `${e.event_date}T${e.event_time}`, ends_at: e.end_time ? `${e.event_date}T${e.end_time}` : null,
       is_draft: isDraft, is_published: e.status === 'published', published_at: e.published_at || null,
+      is_over: !isDraft && (e.event_date < today() || (e.event_date === today() && (e.end_time || e.event_time) <= now())),
       venue: e.venue, description: e.description || '', image_url: e.image_url || '', status: e.status, created_at: e.created_at,
       community_name: e.community_name, community_town: e.community_town, community_category: e.community_category,
       community_image_url: e.community_image_url || '',

@@ -275,3 +275,30 @@ test('free item (e.g. a free ticket): confirmed straight away with no payment', 
   assert.equal(o.body.order.status, 'paid');
   assert.equal(o.body.checkout_url, undefined);
 });
+
+test('orders stay open while the event is running (until its end time), then close', async () => {
+  const Database = require('better-sqlite3');
+  const path = require('node:path');
+  const ev = await api('POST', '/api/events', { token: S.org, body: { community_id: S.community, name: 'Live Class Chocolates', event_date: isoDate(3), event_time: '11:00', venue: 'Room 1' } });
+  const id = ev.body.event.id;
+  assert.equal((await api('PUT', `/api/events/${id}/product`, { token: S.org, body: { name: 'Chocolate bar', unit_label: 'chocolate', unit_price: '1', max_per_person: 5 } })).status, 200);
+  const pad = n => String(n).padStart(2, '0');
+  const at = mins => { const d = new Date(Date.now() + mins * 60000); return [`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, `${pad(d.getHours())}:${pad(d.getMinutes())}`]; };
+  const [day, startedAt] = at(-60);
+  const [endDay, endsAt] = at(60);
+  if (day !== endDay) return; // too close to midnight to place a same-day running event
+  const setTimes = (start, end) => { const db = new Database(path.join(dir, 'test.sqlite')); db.prepare('UPDATE events SET event_date = ?, event_time = ?, end_time = ? WHERE id = ?').run(day, start, end, id); db.close(); };
+  setTimes(startedAt, endsAt);
+  const running = (await api('GET', `/api/events/${id}`)).body.event;
+  assert.equal(running.has_started, true);
+  assert.equal(running.is_over, false);
+  assert.ok((await api('GET', '/api/events/public')).body.events.some(e => e.id === id), 'still listed while it is running');
+  const o = await order(S.ben, id, 2);
+  assert.equal(o.status, 201, `can order during the event: ${o.text}`);
+  // After the end time, orders close.
+  const [, endedAt] = at(-1);
+  setTimes(startedAt, endedAt);
+  const late = await order(S.cat, id, 1);
+  assert.equal(late.status, 400);
+  assert.match(late.body.error, /ended/);
+});

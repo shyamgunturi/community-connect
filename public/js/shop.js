@@ -32,7 +32,7 @@
     state = { e, data, reload, qty: keepQty || data.my_order?.quantity || 1 };
     $('eventAccess').classList.add('hidden');
     const p = data.product, st = data.stats, u = CC.user;
-    const canOrder = !e.is_past && !e.is_cancelled && !e.under_review && !st.sold_out;
+    const canOrder = !(e.is_over ?? e.is_past) && !e.is_cancelled && !e.under_review && !st.sold_out;
     const unit = p.unit_label || 'item';
     const imgs = p.images.length ? p.images : [e.image_url || e.community_image_url].filter(Boolean);
 
@@ -59,7 +59,7 @@
         </div>
       </div>
 
-      ${!e.is_past && !e.is_cancelled ? `<div class="countdown-banner shop-countdown"><div class="cd-block"><span class="cd-label">🗓 Event starts in</span><span class="cd-clock" data-countdown="${esc(e.starts_at)}" data-countdown-style="blocks" data-countdown-ended="Happening now"></span></div></div>` : ''}
+      ${!(e.is_over ?? e.is_past) && !e.is_cancelled ? `<div class="countdown-banner shop-countdown"><div class="cd-block"><span class="cd-label">🗓 Event starts in</span><span class="cd-clock" data-countdown="${esc(e.starts_at)}" data-countdown-style="blocks" data-countdown-ended="Happening now"></span></div></div>` : ''}
       ${e.is_cancelled ? `<div class="cancelled-banner" role="status"><strong>This event has been cancelled</strong>Everyone who paid online is refunded in full.</div>` : ''}
       ${e.under_review ? '<div class="review-banner" role="status"><strong>🛡️ This event is being reviewed</strong>It is not taking new orders right now.</div>' : ''}
 
@@ -190,7 +190,7 @@
       <div class="detail-actions"><button class="primary-btn big-btn" type="button" id="placeOrder"></button>
         ${mine ? '<button class="text-btn danger-link" type="button" id="cancelOrder">Cancel my order</button>' : ''}</div>
       <p class="muted small-note">${!p.unit_pence ? 'Free — your QR code is ready straight away.' : p.payment_mode === 'online' ? 'You pay securely by card on the next step.' : `No payment now. You pay when you collect${p.community_mode === 'group' ? ', and the price can still go down if more people order' : ''}.`}</p>` :
-      `<p class="muted">${e.is_past ? 'Orders have closed — the event has started.' : data.stats.sold_out ? 'Sorry, this product has sold out.' : 'Orders are paused.'}</p>`;
+      `<p class="muted">${(e.is_over ?? e.is_past) ? 'Orders have closed — the event has ended.' : data.stats.sold_out ? 'Sorry, this product has sold out.' : 'Orders are paused.'}</p>`;
     box.innerHTML = `${mine ? `<h2 id="orderTitle">Your order</h2>${orderCard(mine)}<h3 class="change-title">Change how many</h3>` : `<h2 id="orderTitle">Order yours</h2>`}${picker}`;
     if (!canOrder) return;
     const set = n => {
@@ -275,7 +275,7 @@
         ${q.qty_percent ? `<div class="pb-row is-save"><span>🛒 Buying ${q.quantity}: ${q.qty_percent}% off${tag}</span><span>−${money(afterTime - afterQty)}</span></div>` : ''}
         ${q.group_percent ? `<div class="pb-row is-save"><span>👥 Everyone together: ${q.group_percent}% off${tag}</span><span>−${money(afterQty - afterGroup)}</span></div>` : ''}
         ${promoPct ? `<div class="pb-row is-save"><span>🏷️ Promo ${esc(mine ? mine.promo_code || '' : state.promo.code)}: ${promoPct}% off</span><span>−${money(afterGroup - q.total_pence)}</span></div>` : ''}
-        <div class="pb-row pb-total"><span>You pay at collection</span><span>${money(q.total_pence)}</span></div>
+        <div class="pb-row pb-total"><span>${p.payment_mode === 'online' ? 'You pay now by card' : 'You pay at collection'}</span><span>${money(q.total_pence)}</span></div>
         ${asCredits && q.discount_pence ? `<div class="pb-row is-credit"><span>💳 Your discounts, back as credits</span><span>+${money(q.discount_pence)}</span></div>` : ''}
         ${q.member_credits_pence ? `<div class="pb-row is-credit"><span>🤝 Members' reward: ${q.member_percent}% back</span><span>+${money(q.member_credits_pence)}</span></div>` : ''}
         ${q.credits_pence ? `<p class="pb-saving">You earn <b>${money(q.credits_pence)}</b> Community Credits 🎉</p>` : q.saving_pence > 0 ? `<p class="pb-saving">You save ${money(q.saving_pence)} 🎉</p>` : ''}

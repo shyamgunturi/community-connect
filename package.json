@@ -1,6 +1,6 @@
 {
   "name": "community-connect",
-  "version": "14.0.0",
+  "version": "14.0.1",
   "private": true,
   "description": "Community Connect \u2014 location-based community discovery platform (Express + SQLite)",
   "main": "server.js",

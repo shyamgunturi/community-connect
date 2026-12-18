@@ -759,7 +759,9 @@ const DEMO_SHOP = [
       unit: 400, stages: [['Early bird', 8, 15], ['Mid bird', 15, 5]], mode: 'group', reward: 'price', qty: [{ min: 3, percent: 10 }, { min: 5, percent: 15 }], volume: [{ min: 20, percent: 10 }, { min: 40, percent: 20 }],
       stock: 80, max: 5, orders: [3, 1, 1, 2, 3, 1, 2, 1] } },
   // A clean event for a live class demo: 50 chocolates, no orders yet, milestones everyone can watch fill up.
-  { community: 'Teesside Tech Collective', name: 'Class Chocolate Event (50 chocolates)', days: 7, time: '11:00', venue: 'Teesside University, Middlesbrough',
+  { community: 'Teesside Tech Collective', name: 'Class Chocolate Event (50 chocolates)', days: 7, time: '11:00',
+    // The real class demo is Friday 18 December 2026 at 11:00, so the date must not move when the free server restarts.
+    fixedDate: '2026-12-18', fixedStages: [['Early bird', '2026-12-14T23:59', 20], ['Mid bird', '2026-12-16T23:59', 10], ['Late bird', '2026-12-18T10:59', 5]], venue: 'Teesside University, Middlesbrough',
     desc: 'Our live classroom demo: 50 chocolates, one QR code each. Choose how many you want, watch the group total fill up, and collect your chocolates in class.',
     product: { name: 'Chocolate bar', unit_label: 'chocolate', images: ['/images/product-chocolate.svg', '/images/product-chocolate-2.svg'],
       details: 'A milk chocolate bar. Only 50 available, up to 5 per person. Every time the class reaches a milestone, everyone gets a bigger discount — including people who ordered first.',
@@ -799,10 +801,12 @@ function ensureDemoShop(db) {
     const c = db.prepare('SELECT id FROM communities WHERE name = ?').get(d.community);
     if (!c || db.prepare('SELECT 1 FROM events WHERE community_id = ? AND name = ?').get(c.id, d.name)) continue;
     const p = d.product;
+    const useFixed = Boolean(d.fixedDate && d.fixedDate >= isoDate(0)); // fixed demo date while it is still today or ahead; otherwise a week from now
     db.transaction(() => {
       const eventId = Number(db.prepare(`INSERT INTO events(community_id, name, event_date, event_time, venue, description, image_url, price_pence, capacity, sale_mode, status, created_at)
-        VALUES(?, ?, ?, ?, ?, ?, ?, 0, NULL, 'product', 'published', ?)`).run(c.id, d.name, isoDate(d.days), d.time, d.venue, d.desc, p.images[0] || '', sqlDate(-5)).lastInsertRowid);
-      const stages = p.stages.map(([name, days, percent]) => ({ name, until: `${isoDate(days)}T23:59`, percent }));
+        VALUES(?, ?, ?, ?, ?, ?, ?, 0, NULL, 'product', 'published', ?)`).run(c.id, d.name, useFixed ? d.fixedDate : isoDate(d.days), d.time, d.venue, d.desc, p.images[0] || '', sqlDate(-5)).lastInsertRowid);
+      const stages = useFixed ? d.fixedStages.map(([name, until, percent]) => ({ name, until, percent }))
+        : p.stages.map(([name, days, percent]) => ({ name, until: `${isoDate(days)}T23:59`, percent }));
       db.prepare(`INSERT INTO event_products(event_id, name, details, images, unit_label, unit_pence, time_tiers, qty_tiers, volume_tiers, community_mode, member_percent, reward_as,
           payment_mode, stock, max_per_person, cost_pence, created_at, updated_at)
         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'price', 'online', ?, ?, ?, ?, ?)`).run(eventId, p.name, p.details, JSON.stringify(p.images), p.unit_label, p.unit, JSON.stringify(stages),

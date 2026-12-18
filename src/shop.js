@@ -125,7 +125,8 @@ module.exports = function registerShop(app, ctx) {
     if (!p) throw new HttpError(404, 'This event has nothing to order yet.');
     return { e, p };
   }
-  const isPast = e => e.event_date < today() || (e.event_date === today() && e.event_time <= now());
+  // Orders stay open until the event ENDS, so people can still order during it (e.g. a live class demo).
+  const isPast = e => e.event_date < today() || (e.event_date === today() && (e.end_time || e.event_time) <= now());
 
   /**
    * Records the sale in event_registrations so the platform's commission, payouts and analytics include it.
@@ -189,7 +190,7 @@ module.exports = function registerShop(app, ctx) {
     const { e, p } = loadShopEvent(id);
     if (e.status !== 'published') throw new HttpError(400, 'This event is not taking orders.');
     if (e.hidden_at || e.owner_suspended_at) throw new HttpError(400, 'This event is under review and is not taking orders right now.', { code: 'UNDER_REVIEW' });
-    if (isPast(e)) throw new HttpError(400, 'Orders have closed because the event has started.');
+    if (isPast(e)) throw new HttpError(400, 'Orders have closed because the event has ended.');
     const qty = Number(req.body?.quantity);
     if (!Number.isInteger(qty) || qty < 1 || qty > 1000) throw new v.ValidationError('Choose how many you want (1 or more).', 'quantity');
     if (p.max_per_person && qty > p.max_per_person) throw new v.ValidationError(`You can order up to ${p.max_per_person} per person.`, 'quantity');
