@@ -768,7 +768,7 @@ const DEMO_SHOP = [
     desc: 'Our live classroom event: a large amount of money, in chocolate. 50 gold coins, one QR code per order. Choose how many you want, watch the class total fill up, and collect your coins in class.',
     product: { name: 'Chocolate gold coin', unit_label: 'coin', images: ['/images/product-goldcoin.svg'],
       details: 'A milk chocolate coin in gold foil. Only 50 available, up to 5 per person. Every time the class reaches a milestone, everyone gets a bigger discount, including people who ordered first.',
-      unit: 100, cost: 50, stages: [['Early bird', 2, 20], ['Mid bird', 4, 10], ['Late bird', 6, 5]], mode: 'group', reward: 'price',
+      unit: 100, cost: 50, stages: [['Early bird', 2, 20], ['Mid bird', 4, 10], ['Late bird', 6, 5]], mode: 'group', member: 5, reward: 'price',
       qty: [{ min: 3, percent: 10 }, { min: 5, percent: 15 }], volume: [{ min: 10, percent: 10 }, { min: 25, percent: 20 }, { min: 40, percent: 30 }],
       stock: 50, max: 5, orders: [] } },
   { community: 'Creative Makers Circle', name: 'Craft Kit Night', days: 9, time: '18:30', venue: 'Stockton Central Library',

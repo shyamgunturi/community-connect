@@ -61,7 +61,9 @@ module.exports = function registerShop(app, ctx) {
       qty_tiers: parseJson(p.qty_tiers, []).sort((a, b) => a.min - b.min),
       community_mode: p.community_mode || 'group',
       volume_tiers: parseJson(p.volume_tiers, []).sort((a, b) => a.min - b.min),
-      member_percent: p.member_percent || 0,
+      // Community discount for everyone, from the first order (stored in the old member_percent column); milestones then give more.
+      community_percent: (p.community_mode || 'group') === 'group' ? (p.member_percent || 0) : 0,
+      member_percent: 0,
       payment_mode: p.payment_mode === 'collection' ? 'collection' : 'online',
       stock: p.stock ?? null, max_per_person: p.max_per_person ?? null, cost_pence: p.cost_pence ?? null,
       fee_percent: FEE()
@@ -73,11 +75,11 @@ module.exports = function registerShop(app, ctx) {
   /** Price for `qty` items when everyone else has `others` items. Members' reward is extra, as credits. */
   function quote(p, qty, others, timePercent, stageName, promoPercent = 0) {
     const qtyPercent = best(p.qty_tiers, qty);
-    const groupPercent = p.community_mode === 'group' ? best(p.volume_tiers, others + qty) : 0;
+    const groupPercent = p.community_mode === 'group' ? Math.max(p.community_percent || 0, best(p.volume_tiers, others + qty)) : 0;
     const full = p.unit_pence * qty;
     const unit = Math.round(p.unit_pence * (100 - timePercent) / 100 * (100 - qtyPercent) / 100 * (100 - groupPercent) / 100 * (100 - promoPercent) / 100);
     const total = unit * qty;
-    const memberPercent = p.community_mode === 'members' ? p.member_percent : 0;
+    const memberPercent = 0;
     const credits = Math.round(total * memberPercent / 100);
     return {
       quantity: qty, time_percent: timePercent, time_stage: stageName || null, qty_percent: qtyPercent, group_percent: groupPercent,
@@ -90,11 +92,11 @@ module.exports = function registerShop(app, ctx) {
   function stats(p) {
     const { sold, buyers } = soldStmt.get(p.event_id);
     const group = p.community_mode === 'group';
-    const current = group ? best(p.volume_tiers, sold) : 0;
+    const current = group ? Math.max(p.community_percent || 0, best(p.volume_tiers, sold)) : 0;
     const nextTier = group ? p.volume_tiers.find(t => t.min > sold) || null : null;
     return {
       sold, buyers, stock: p.stock, left: p.stock != null ? Math.max(0, p.stock - sold) : null, sold_out: p.stock != null && sold >= p.stock,
-      volume_percent: current,
+      volume_percent: current, community_percent: group ? (p.community_percent || 0) : 0,
       next_volume: nextTier ? { min: nextTier.min, percent: nextTier.percent, remaining: nextTier.min - sold } : null
     };
   }
@@ -542,7 +544,9 @@ module.exports = function registerShop(app, ctx) {
     const qtyTiers = unit ? tiers(b.qty_tiers, 'qty_tiers', 'Quantity discount', 2) : [];
     const mode = b.community_mode === 'none' ? 'none' : 'group'; // one community discount: "Together we save" (the members' reward was removed in v14)
     const volumeTiers = unit && mode === 'group' ? tiers(b.volume_tiers, 'volume_tiers', 'Together we save', 2) : [];
-    const memberPercent = null;
+    // Everyone in the community gets this from the first order; each milestone must give more than it.
+    const memberPercent = unit && mode === 'group' ? (intIn(b.community_percent, { field: 'community_percent', label: 'Discount for everyone', min: 0, max: 50 }) || null) : null;
+    if (memberPercent && volumeTiers.some(t => t.percent <= memberPercent)) throw new v.ValidationError(`Each milestone needs a bigger discount than the ${memberPercent}% everyone already gets.`, 'volume_tiers');
     const paymentMode = b.payment_mode === 'collection' ? 'collection' : 'online';
     const stock = intIn(b.stock, { field: 'stock', label: 'Total available', min: 1, max: 100000 });
     const maxPer = intIn(b.max_per_person, { field: 'max_per_person', label: 'Maximum per person', min: 1, max: 1000 });

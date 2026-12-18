@@ -892,6 +892,7 @@
     $('prodPrice').value = p ? (p.unit_pence / 100).toFixed(2) : '';
     timeRows(p ? p.time_tiers : null, ev);
     setRadio('community_mode', p && p.community_mode === 'none' ? 'none' : 'group');
+    $('prodCommunityBase').value = p ? (p.community_percent || '') : 5;
     setRadio('payment_mode', p?.payment_mode || 'online');
     setRadio('item_kind', p ? (p.is_ticket ? 'ticket' : 'product') : '');
     syncCommunityMode();
@@ -971,7 +972,7 @@
     const body = {
       name: $('prodName').value.trim(), unit_label: $('prodUnit').value.trim(), details: $('prodDetails').value.trim(),
       images: productPhotos.map(f => document.querySelectorAll('[data-photo-field^=product] [data-photo-value]')[productPhotos.indexOf(f)].value).filter(Boolean),
-      unit_price: $('prodPrice').value.trim(), time_tiers: readTimeRows(), community_mode: radioVal('community_mode'),
+      unit_price: $('prodPrice').value.trim(), time_tiers: readTimeRows(), community_mode: radioVal('community_mode'), community_percent: $('prodCommunityBase').value.trim(),
       payment_mode: radioVal('payment_mode'), cost_price: $('prodCost').value.trim(), qty_tiers: readTiers('qtyTierInputs'), volume_tiers: readTiers('volTierInputs'), stock: $('prodStock').value.trim(), max_per_person: $('prodMax').value.trim()
     };
     if (!body.name) { setMessage($('productMessage'), 'Add the product name.', 'error'); $('prodName').classList.add('field-error'); $('prodName').focus(); return; }
@@ -994,7 +995,7 @@
       } else toast(d.message, 'success');
     } catch (err) {
       setMessage($('productMessage'), err.message, 'error');
-      const map = { product_name: 'prodName', product_details: 'prodDetails', unit_price: 'prodPrice', time_tiers: 'timeTierInputs', stock: 'prodStock', max_per_person: 'prodMax', unit_label: 'prodUnit', qty_tiers: 'qtyTierInputs', volume_tiers: 'volTierInputs' };
+      const map = { product_name: 'prodName', product_details: 'prodDetails', unit_price: 'prodPrice', time_tiers: 'timeTierInputs', stock: 'prodStock', max_per_person: 'prodMax', unit_label: 'prodUnit', qty_tiers: 'qtyTierInputs', volume_tiers: 'volTierInputs', community_percent: 'prodCommunityBase' };
       const el = map[err.field] && $(map[err.field]);
       if (el) { el.classList.add('field-error'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); (el.querySelector?.('input') || el).focus?.(); }
     } finally { $('productSubmit').disabled = false; }

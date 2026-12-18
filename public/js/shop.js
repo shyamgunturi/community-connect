@@ -10,7 +10,7 @@
   /** Same maths as the server (src/shop.js): time stage x quantity x group; as a lower price or as credits; plus the members' reward. */
   function quote(p, qty, others, timePercent, promoPercent = 0) {
     const q = best(p.qty_tiers, qty);
-    const g = p.community_mode === 'group' ? best(p.volume_tiers, others + qty) : 0;
+    const g = p.community_mode === 'group' ? Math.max(p.community_percent || 0, best(p.volume_tiers, others + qty)) : 0;
     const full = p.unit_pence * qty;
     const dUnit = Math.round(p.unit_pence * (100 - timePercent) / 100 * (100 - q) / 100 * (100 - g) / 100 * (100 - promoPercent) / 100);
     const discounted = dUnit * qty;
@@ -80,7 +80,7 @@
           </article>
           ${p.community_mode === 'group' ? `<article class="deal-card deal-together${st.volume_percent ? ' is-on' : ''}">
             <span class="deal-step">3</span><h3>👥 Together we save</h3>
-            ${p.volume_tiers.length ? volumeBlock(p, st, unit) : '<p>No group discount for this event.</p>'}
+            ${p.volume_tiers.length ? volumeBlock(p, st, unit) : p.community_percent ? `<p>🤝 <b>Everyone gets ${p.community_percent}% off</b>, because it's a community.</p>` : '<p>No group discount for this event.</p>'}
           </article>` : p.community_mode === 'members' ? `<article class="deal-card deal-members is-on">
             <span class="deal-step">3</span><h3>🤝 Members' reward</h3>
             <p class="deal-big">${p.member_percent}% <small>back as credits</small></p>
@@ -147,6 +147,7 @@
         ${p.volume_tiers.map(t => `<span class="vol-mark${st.sold >= t.min ? ' is-hit' : ''}" style="left:${pct(t.min)}%"><i>${t.percent}%</i><em>${t.min}</em></span>`).join('')}
       </div>
       <p class="deal-big vol-count">${st.sold} <small>${st.sold === 1 ? unit : many(unit)} ordered by ${plural(st.buyers, 'person').replace('persons', 'people')}</small></p>
+      ${p.community_percent ? `<p>🤝 <b>Everyone gets ${p.community_percent}% off from the first order</b>, because it's a community.</p>` : ''}
       <p>${st.volume_percent ? `🎉 Everyone is getting <b>${st.volume_percent}% off</b> now.` : 'No group discount unlocked yet.'}
         ${st.next_volume ? `<br><b>${plural(st.next_volume.remaining, unit)} more</b> and everyone gets <b>${st.next_volume.percent}% off</b>.` : '<br>Top discount reached!'}</p>`;
   }
@@ -273,7 +274,7 @@
       pb.innerHTML = `<div class="pb-row"><span>${plural(q.quantity, unit)} × ${money(p.unit_pence)}</span><span>${money(full)}</span></div>
         ${q.time_percent ? `<div class="pb-row is-save"><span>⏰ ${esc(stageName || 'Early order')}: ${q.time_percent}% off${tag}</span><span>−${money(full - afterTime)}</span></div>` : ''}
         ${q.qty_percent ? `<div class="pb-row is-save"><span>🛒 Buying ${q.quantity}: ${q.qty_percent}% off${tag}</span><span>−${money(afterTime - afterQty)}</span></div>` : ''}
-        ${q.group_percent ? `<div class="pb-row is-save"><span>👥 Everyone together: ${q.group_percent}% off${tag}</span><span>−${money(afterQty - afterGroup)}</span></div>` : ''}
+        ${q.group_percent ? `<div class="pb-row is-save"><span>👥 ${q.group_percent > (p.community_percent || 0) ? 'Everyone together' : 'Community discount'}: ${q.group_percent}% off${tag}</span><span>−${money(afterQty - afterGroup)}</span></div>` : ''}
         ${promoPct ? `<div class="pb-row is-save"><span>🏷️ Promo ${esc(mine ? mine.promo_code || '' : state.promo.code)}: ${promoPct}% off</span><span>−${money(afterGroup - q.total_pence)}</span></div>` : ''}
         <div class="pb-row pb-total"><span>${p.payment_mode === 'online' ? 'You pay now by card' : 'You pay at collection'}</span><span>${money(q.total_pence)}</span></div>
         ${asCredits && q.discount_pence ? `<div class="pb-row is-credit"><span>💳 Your discounts, back as credits</span><span>+${money(q.discount_pence)}</span></div>` : ''}

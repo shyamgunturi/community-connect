@@ -302,3 +302,18 @@ test('orders stay open while the event is running (until its end time), then clo
   assert.equal(late.status, 400);
   assert.match(late.body.error, /ended/);
 });
+
+test('community discount: everyone gets a base % from the first order, and milestones give more', async () => {
+  const ev = await api('POST', '/api/events', { token: S.org, body: { community_id: S.community, name: 'Coin Day', event_date: isoDate(9), event_time: '11:00', venue: 'Room 2' } });
+  const id = ev.body.event.id;
+  const bad = await api('PUT', `/api/events/${id}/product`, { token: S.org, body: { name: 'Coin', unit_price: '1', community_percent: 10, volume_tiers: [{ min: 3, percent: 5 }] } });
+  assert.equal(bad.status, 400, 'a milestone must beat the everyone discount');
+  const r = await api('PUT', `/api/events/${id}/product`, { token: S.org, body: { name: 'Coin', unit_price: '1', community_percent: 5, volume_tiers: [{ min: 3, percent: 20 }] } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.body.product.community_percent, 5);
+  const first = await order(S.ben, id, 1);
+  assert.equal(first.status, 201, first.text);
+  assert.equal(first.body.order.total_pence, 95, 'the very first order already gets 5% off');
+  const second = await order(S.cat, id, 2);
+  assert.equal(second.body.order.total_pence, 160, 'reaching the milestone gives everyone 20% off');
+});
