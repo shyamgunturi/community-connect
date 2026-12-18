@@ -758,14 +758,17 @@ const DEMO_SHOP = [
       details: 'A festive gift bag with a hot chocolate sachet, a small candle, a Christmas card and seasonal treats. Every bag is packed by our volunteers.',
       unit: 400, stages: [['Early bird', 8, 15], ['Mid bird', 15, 5]], mode: 'group', reward: 'price', qty: [{ min: 3, percent: 10 }, { min: 5, percent: 15 }], volume: [{ min: 20, percent: 10 }, { min: 40, percent: 20 }],
       stock: 80, max: 5, orders: [3, 1, 1, 2, 3, 1, 2, 1] } },
-  // A clean event for a live class demo: 50 chocolates, no orders yet, milestones everyone can watch fill up.
-  { community: 'Teesside Tech Collective', name: 'Class Chocolate Event (50 chocolates)', days: 7, time: '11:00',
-    // The real class demo is Friday 18 December 2026 at 11:00, so the date must not move when the free server restarts.
-    fixedDate: '2026-12-18', fixedStages: [['Early bird', '2026-12-14T23:59', 20], ['Mid bird', '2026-12-16T23:59', 10], ['Late bird', '2026-12-18T10:59', 5]], venue: 'Teesside University, Middlesbrough',
-    desc: 'Our live classroom demo: 50 chocolates, one QR code each. Choose how many you want, watch the group total fill up, and collect your chocolates in class.',
-    product: { name: 'Chocolate bar', unit_label: 'chocolate', images: ['/images/product-chocolate.svg', '/images/product-chocolate-2.svg'],
-      details: 'A milk chocolate bar. Only 50 available, up to 5 per person. Every time the class reaches a milestone, everyone gets a bigger discount — including people who ordered first.',
-      unit: 100, cost: 50, stages: [['Early bird', 2, 20], ['Mid bird', 4, 10], ['Late bird', 6, 5]], mode: 'group', reward: 'credits',
+  // A clean event for the live class demo (Week 12): "a large amount of money" — 50 chocolate gold coins, no orders yet,
+  // with milestones everyone can watch fill up.
+  // Glen creates the real class event from scratch, so this one is an UNPUBLISHED backup under the demo organizer:
+  // invisible to students, and ready to publish with one switch in My events if needed.
+  { community: 'Teesside Tech Collective', name: 'A Large Amount of Money: 50 Gold Coins', days: 7, time: '11:00', end: '13:00', draft: true, venue: 'Teesside University, Middlesbrough',
+    // The class demo is Friday 18 December 2026 at 11:00, so the date must not move when the free server restarts.
+    fixedDate: '2026-12-18', fixedStages: [['Early bird', '2026-12-14T23:59', 20], ['Mid bird', '2026-12-16T23:59', 10], ['Late bird', '2026-12-18T10:59', 5]],
+    desc: 'Our live classroom event: a large amount of money, in chocolate. 50 gold coins, one QR code per order. Choose how many you want, watch the class total fill up, and collect your coins in class.',
+    product: { name: 'Chocolate gold coin', unit_label: 'coin', images: ['/images/product-goldcoin.svg'],
+      details: 'A milk chocolate coin in gold foil. Only 50 available, up to 5 per person. Every time the class reaches a milestone, everyone gets a bigger discount, including people who ordered first.',
+      unit: 100, cost: 50, stages: [['Early bird', 2, 20], ['Mid bird', 4, 10], ['Late bird', 6, 5]], mode: 'group', reward: 'price',
       qty: [{ min: 3, percent: 10 }, { min: 5, percent: 15 }], volume: [{ min: 10, percent: 10 }, { min: 25, percent: 20 }, { min: 40, percent: 30 }],
       stock: 50, max: 5, orders: [] } },
   { community: 'Creative Makers Circle', name: 'Craft Kit Night', days: 9, time: '18:30', venue: 'Stockton Central Library',
@@ -805,6 +808,8 @@ function ensureDemoShop(db) {
     db.transaction(() => {
       const eventId = Number(db.prepare(`INSERT INTO events(community_id, name, event_date, event_time, venue, description, image_url, price_pence, capacity, sale_mode, status, created_at)
         VALUES(?, ?, ?, ?, ?, ?, ?, 0, NULL, 'product', 'published', ?)`).run(c.id, d.name, useFixed ? d.fixedDate : isoDate(d.days), d.time, d.venue, d.desc, p.images[0] || '', sqlDate(-5)).lastInsertRowid);
+      if (d.end) db.prepare('UPDATE events SET end_time = ? WHERE id = ?').run(d.end, eventId);
+      if (d.draft) db.prepare("UPDATE events SET status = 'draft', published_at = NULL WHERE id = ?").run(eventId);
       const stages = useFixed ? d.fixedStages.map(([name, until, percent]) => ({ name, until, percent }))
         : p.stages.map(([name, days, percent]) => ({ name, until: `${isoDate(days)}T23:59`, percent }));
       db.prepare(`INSERT INTO event_products(event_id, name, details, images, unit_label, unit_pence, time_tiers, qty_tiers, volume_tiers, community_mode, member_percent, reward_as,

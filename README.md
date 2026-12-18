@@ -105,7 +105,7 @@ Suggested demo:
 - **"Your space" bar.** Participants get one clear bar under the header on every page: 👤 My page · 🏘️ My communities · 🎟️ My tickets · 🛍️ My orders · 💳 Credits, each with a count. The top menu is now just Home · Explore · Events.
 - **Profit planner for organizers.** On *Product & discounts*, enter what one item costs you. A table shows, for each milestone and for selling out, what buyers pay, what you take, your costs, the credits you give back and your profit, with a warning if any level loses money. The Orders panel shows the actual profit so far.
 - **Every community has a product event.** One per community, each using a different mix of the discount options.
-- **Class Chocolate Event (50 chocolates)** in Teesside Tech Collective. It's clean, with no orders yet: up to 5 per person, early/mid/late bird stages, milestones at 10 / 25 / 40 for everyone, discounts as credits.
+- **A Large Amount of Money: 50 Gold Coins** (an unpublished backup draft under the demo organizer; Glen creates the real one from scratch) in Teesside Tech Collective, for the Week 12 class event on Fri 18 Dec 2026 at 11:00 (fixed date). It's clean, with no orders yet: up to 5 coins per person, early/mid/late bird stages, milestones at 10 / 25 / 40 for everyone, pay by card, orders open until the event ends at 13:00.
 - **Keeping the live site awake.** `.github/workflows/keep-awake.yml` visits the Render site every 5 minutes, so it doesn't spin down and lose orders. Don't push new code between people ordering and the event, because a redeploy still resets the database on the free plan.
 
 ## What's new in v11: timeline discounts, members' reward and Community Credits
