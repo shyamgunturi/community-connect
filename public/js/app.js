@@ -630,6 +630,26 @@
   }
   document.querySelectorAll('.side-link').forEach(b => { b.onclick = () => showPanel(b.dataset.panel); });
 
+  /** Publish or unpublish; when an event goes live, celebrate it and offer the link to share. */
+  async function publishEvent(id, on = true) {
+    const d = await api(`/events/${id}/${on ? 'publish' : 'unpublish'}`, { method: 'POST' });
+    await loadOrganizer(); loadPublicEvents();
+    showPanel('organizerEventsPanel');
+    document.querySelector(`[data-event-item="${id}"]`)?.classList.add('just-added');
+    if (!on) { toast(d.message, 'success'); return d; }
+    const ev = d.event;
+    const link = `${location.origin}/event.html?id=${ev.id}`;
+    const share = `${ev.name} — ${ev.event_date ? formatDate(ev.event_date) : ''} ${ev.time_range || ''}`.trim();
+    celebrate('🚀', 'EVENT PUBLISHED', `Congratulations, “${ev.name}” is live!`,
+      `${eventFacts(ev)}<p class="pop-next">Everyone can now see it and ${ev.product && !ev.product.is_ticket ? 'order' : 'book'}. Share the link with your friends and community:</p>
+       <p class="pop-link"><code>${esc(link)}</code></p>`,
+      [{ label: 'View the event page', href: `event.html?id=${ev.id}` },
+       { label: 'Copy link', run: () => { navigator.clipboard?.writeText(link).then(() => toast('Link copied.', 'success'), () => toast(link)); } },
+       { label: 'Share on WhatsApp', href: `https://wa.me/?text=${encodeURIComponent(`${share} ${link}`)}`, blank: true }]);
+    toast(d.message, 'success');
+    return d;
+  }
+
   // Published switch on the event summary.
   $('organizerView').addEventListener('change', async e => {
     const sw = e.target.closest('[data-publish]');
@@ -637,13 +657,8 @@
     const id = Number(sw.dataset.publish);
     const on = sw.checked;
     sw.disabled = true;
-    try {
-      const d = await api(`/events/${id}/${on ? 'publish' : 'unpublish'}`, { method: 'POST' });
-      toast(d.message, 'success');
-      await loadOrganizer(); loadPublicEvents();
-      showPanel('organizerEventsPanel');
-      document.querySelector(`[data-event-item="${id}"]`)?.classList.add('just-added');
-    } catch (err) { toast(err.message, 'error'); sw.checked = !on; sw.disabled = false; }
+    try { await publishEvent(id, on); }
+    catch (err) { toast(err.message, 'error'); sw.checked = !on; sw.disabled = false; }
   });
 
   $('organizerView').addEventListener('click', async e => {
@@ -784,6 +799,23 @@
   const eventPhoto = photoField(document.querySelector('[data-photo-field=event]'));
   const productPhotos = [photoField(document.querySelector('[data-photo-field=product1]')), photoField(document.querySelector('[data-photo-field=product2]'))];
 
+  // ---------- celebration pop-ups for organizers: what just happened, and the one next step ----------
+  function celebrate(icon, eyebrow, title, bodyHtml, actions) {
+    if (!CC.modal) return;
+    const m = CC.modal(`<div class="welcome-pop org-pop"><p class="welcome-pop-icon" aria-hidden="true">${icon}</p><p class="eyebrow">${esc(eyebrow)}</p>
+      <h2 class="cc-modal-title">${esc(title)}</h2>${bodyHtml}
+      <div class="welcome-pop-actions">${actions.map((a, i) => a.href
+        ? `<a class="${i === 0 ? 'primary-btn' : 'outline-btn'}" href="${esc(a.href)}"${a.blank ? ' target="_blank" rel="noopener"' : ''} data-pop="${i}">${esc(a.label)}</a>`
+        : `<button class="${i === 0 ? 'primary-btn' : 'outline-btn'}" type="button" data-pop="${i}">${esc(a.label)}</button>`).join('')}</div></div>`, title);
+    m.querySelectorAll('[data-pop]').forEach(b => b.addEventListener('click', () => { const a = actions[Number(b.dataset.pop)]; if (!a.href) CC.closeModal(); a.run?.(); }));
+    CC.celebrate?.(2400);
+    // A short history of what was celebrated on this page (also lets the automated tests check the moment).
+    document.documentElement.dataset.celebrations = `${document.documentElement.dataset.celebrations || ''}|${eyebrow}: ${title}`;
+    m.querySelector('[data-pop="0"]')?.focus();
+  }
+  const factList = rows => `<ul class="pop-facts">${rows.filter(r => r[1]).map(([k, v]) => `<li><span>${esc(k)}</span><b>${esc(v)}</b></li>`).join('')}</ul>`;
+  const eventFacts = ev => factList([['Community', ev.community_name], ['When', ev.event_date ? `${formatDate(ev.event_date)} · ${ev.time_range || ev.event_time}` : 'No date yet'], ['Where', ev.venue]]);
+
   // ---------- one-product events: product, discounts and orders ----------
   const saleMode = () => (document.querySelector('input[name=sale_mode]:checked') || {}).value || 'ticket';
   const syncSaleMode = () => {
@@ -792,6 +824,7 @@
     $('eventSubmit').textContent = 'Save';
   };
   document.querySelectorAll('input[name=sale_mode]').forEach(r => r.addEventListener('change', syncSaleMode));
+  syncSaleMode(); // a new event sells one item: the old ticket-price fields stay hidden; price and discounts come in the next step
   const tierRows = (boxId, tiers, fromLabel) => {
     const rows = [...tiers, {}, {}, {}].slice(0, 3);
     $(boxId).innerHTML = rows.map((t, i) => `<div class="tier-input-row"><span>${fromLabel}</span><input type="number" min="2" step="1" data-tier-min="${i}" value="${t.min ?? ''}" aria-label="${fromLabel} (step ${i + 1})" placeholder="${i === 0 ? 'e.g. 3' : ''}"><span>→</span><input type="number" min="1" max="90" step="1" data-tier-pct="${i}" value="${t.percent ?? ''}" aria-label="Percent off (step ${i + 1})" placeholder="${i === 0 ? '10' : ''}"><span>% off</span></div>`).join('');
@@ -946,9 +979,19 @@
     $('productSubmit').disabled = true;
     try {
       const d = await api(`/events/${productEventId}/product`, { method: 'PUT', body });
-      toast(d.message, 'success');
+      const savedId = productEventId;
       await loadOrganizer();
       showPanel('organizerEventsPanel');
+      const ev = state.organizer.events.find(x => x.id === savedId);
+      document.querySelector(`[data-event-item="${savedId}"]`)?.classList.add('just-added');
+      if (ev && ev.is_draft) {
+        const ready = ev.can_publish;
+        celebrate(ready ? '✅' : '💾', ready ? 'READY TO PUBLISH' : 'SAVED', ready ? `“${ev.name}” is ready to publish` : `Saved what people get for “${ev.name}”`,
+          `${factList([['Item', d.product?.name], ['Price', d.product ? (d.product.unit_pence ? `£${(d.product.unit_pence / 100).toFixed(2)} each` : 'Free') : ''], ['Stock', d.product?.stock ? `${d.product.stock}` : 'No limit']])}
+           <p class="pop-next">${ready ? 'Publish it now, or later with the <b>Published</b> switch in My events. Until then only you can see it.' : `Before you can publish, add: <b>${esc(ev.publish_missing.join(', '))}</b>.`}</p>`,
+          ready ? [{ label: 'Publish now', run: () => publishEvent(savedId) }, { label: 'Not yet' }]
+                : [{ label: 'Edit event details', run: () => startEventEdit(savedId) }, { label: 'Close' }]);
+      } else toast(d.message, 'success');
     } catch (err) {
       setMessage($('productMessage'), err.message, 'error');
       const map = { product_name: 'prodName', product_details: 'prodDetails', unit_price: 'prodPrice', time_tiers: 'timeTierInputs', stock: 'prodStock', max_per_person: 'prodMax', unit_label: 'prodUnit', qty_tiers: 'qtyTierInputs', volume_tiers: 'volTierInputs' };
@@ -1050,8 +1093,15 @@
       const d = await api(editing ? `/communities/${editing}` : '/communities', { method: editing ? 'PUT' : 'POST', body });
       resetCommunityForm();
       setMessage($('communityMessage'), `${d.message} “${d.community.name}” is now visible in public discovery.`, 'success');
-      toast(d.message, 'success');
       await loadOrganizer();
+      if (editing) { toast(d.message, 'success'); return; }
+      const c = d.community;
+      showPanel('manageCommunityPanel');
+      celebrate('🎉', 'COMMUNITY CREATED', `Congratulations, “${c.name}” is live!`,
+        `<p class="muted">People can now find it in Explore and join it.</p>${factList([['Category', c.category], ['Town', c.town], ['Members', '0 so far']])}`,
+        [{ label: 'Create your first event →', run: () => { resetEventForm(); showPanel('createEventPanel'); $('eventCommunity').value = String(c.id); $('eventName').focus(); } },
+         { label: 'See the community page', href: `community.html?id=${c.id}` },
+         { label: 'Close' }]);
     } catch (err) {
       setMessage($('communityMessage'), err.message, 'error');
       if (err.field) markField(COMMUNITY_FIELDS, err.field);
@@ -1133,11 +1183,16 @@
       // After saving, go back to the event summary (My events), where the event can be published once it's complete.
       const next = d.event.is_draft && d.event.publish_missing && d.event.publish_missing.length
         ? ` Still needed to publish: ${d.event.publish_missing.join(', ')}.` : d.event.is_draft ? ' Switch it to Published when you are ready.' : '';
-      toast(`${d.message}${next}`, 'success');
       await loadOrganizer();
       showPanel('organizerEventsPanel');
       const item = document.querySelector(`[data-event-item="${d.event.id}"]`);
       if (item) { item.classList.add('just-added'); item.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      const saved = d.event;
+      if (!editing && saved.sale_mode === 'product') {
+        celebrate('🎉', 'EVENT CREATED', `Congratulations, you created “${saved.name}”!`,
+          `${eventFacts(saved)}<p class="pop-next">📝 It's saved as a <b>draft</b>, so only you can see it. <b>Next:</b> say what people get and set the <b>price and discounts</b> (early bird, buy more pay less, group discount). Then switch it to <b>Published</b> in My events.</p>`,
+          [{ label: 'Next: price & discounts →', run: () => openProduct(saved.id, true) }, { label: 'Later' }]);
+      } else toast(`${d.message}${next}`, 'success');
     } catch (err) {
       setMessage($('eventMessage'), err.message, 'error');
       if (err.field) markField(EVENT_FIELDS, err.field);

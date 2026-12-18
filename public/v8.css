@@ -397,3 +397,15 @@ li.is-next .step-num{background:var(--teal);color:#fff}
 .draft-banner strong { flex-basis: 100%; }
 .draft-banner .primary-btn { margin-left: auto; }
 @media (max-width: 560px) { .time-pair { grid-template-columns: 1fr; } }
+
+/* ---------- v14.1: organizer congratulations pop-ups and the "price and discounts come next" note ---------- */
+.form-next-note { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 4px; padding: 12px 14px; border-radius: 12px; background: #eef7f4; border: 1px solid #cfe7df; color: #1d3d37; line-height: 1.45; }
+.form-next-note > span:first-child { font-size: 1.3rem; line-height: 1.1; }
+#eventForm:not(.is-product) .product-note { display: none; }
+.org-pop .pop-facts { list-style: none; margin: 12px auto 4px; padding: 0; max-width: 360px; text-align: left; }
+.org-pop .pop-facts li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid #ecefee; }
+.org-pop .pop-facts li span { color: #667085; }
+.org-pop .pop-facts li b { text-align: right; }
+.org-pop .pop-next { margin: 12px auto 4px; max-width: 420px; line-height: 1.5; }
+.org-pop .pop-link code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding: 6px 10px; border-radius: 8px; background: #f3f5f4; font-size: .85rem; }
+.org-pop .welcome-pop-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 16px; }

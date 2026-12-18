@@ -60,6 +60,10 @@ function makePng(file, w, h) {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
   const page = await ctx.newPage();
+  // v14.1: organizers get a congratulations pop-up after creating a community or event, saving what people get and
+  // publishing. Steps below check its words where it matters; before any other action it is closed, as a person would.
+  await page.addLocatorHandler(page.locator('#ccModal .org-pop'), async () => { await page.click('#ccModal [data-modal-close]'); });
+  const sawPop = re => page.waitForFunction(src => new RegExp(src).test(document.documentElement.dataset.celebrations || ''), re.source);
   currentPage = page;
   const pageErrors = [];
   page.on('pageerror', e => pageErrors.push(e.message));
@@ -205,6 +209,7 @@ function makePng(file, w, h) {
     await page.waitForFunction(() => /^\/uploads\//.test(document.getElementById('communityImage').value));
     await shot('03-organizer-create-community');
     await page.click('#communitySubmit');
+    await sawPop(/COMMUNITY CREATED: Congratulations, “Linthorpe Coders” is live!/);
     await page.waitForFunction(() => /visible in public discovery/.test(document.getElementById('communityMessage').textContent));
     await page.click('[data-panel=manageCommunityPanel]');
     assert.match(await page.textContent('#organizerCommunities'), /Linthorpe Coders/);
@@ -225,7 +230,10 @@ function makePng(file, w, h) {
   await step('save → back to My events as an unpublished draft → say what people get (£5 ticket) → switch to Published', async () => {
     await page.fill('#eventDate', isoDate(7));
     await page.fill('#eventDescription', 'Bring a laptop. Tea provided.');
+    assert.ok(await page.isVisible('.product-note'), 'the form says price and discounts come next');
+    assert.equal(await page.isVisible('#eventPrice'), false, 'no old ticket-price fields on a new event');
     await page.click('#eventSubmit');
+    await sawPop(/EVENT CREATED: Congratulations, you created “Intro to JavaScript”!/);
     // Saving goes back to the event summary, not to a new form.
     await page.waitForSelector('#organizerEventsPanel:not(.hidden)');
     const item = page.locator('#organizerEventList .manage-item', { hasText: 'Intro to JavaScript' });
@@ -255,6 +263,7 @@ function makePng(file, w, h) {
     await shot('04b-draft-ready-to-publish');
     await sw.click();
     await page.waitForFunction(() => /is published/.test(document.getElementById('toast').textContent));
+    await sawPop(/EVENT PUBLISHED: Congratulations, “Intro to JavaScript” is live!/);
     await page.waitForFunction(() => /Intro to JavaScript[\s\S]*● Published/.test(document.getElementById('organizerEventList').textContent));
     assert.equal(await page.evaluate(async i => (await (await fetch('/api/events/public')).json()).events.some(e => e.id === i), id), true, 'now visible to everyone');
     await shot('04-organizer-events');

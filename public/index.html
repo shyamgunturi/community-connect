@@ -203,7 +203,8 @@
             </form></section>
           <section class="organizer-panel hidden" id="manageCommunityPanel"><div class="panel-heading"><h3>My communities</h3><p>Communities you have published. Only you can edit or delete them.</p></div><div id="organizerCommunities" class="manage-list"><p class="muted">You haven't created a community yet.</p></div></section>
           <section class="organizer-panel hidden" id="createEventPanel"><div class="panel-heading"><h3 id="eventFormTitle">Create an event</h3><p id="eventFormIntro">Saving keeps it as an unpublished draft that only you can see. Publish it from <b>My events</b> when it's ready. Fields marked * are needed before you can publish.</p></div>
-            <form id="eventForm" class="form-grid" novalidate>
+            <form id="eventForm" class="form-grid is-product" novalidate>
+              <p class="full-field form-next-note product-note"><span aria-hidden="true">💷</span> <span><b>Price and discounts come next.</b> After you save, you choose what people get (a ticket or a product), its price and the discounts: <b>early-bird stages</b>, <b>buy more, pay less</b> and the <b>group discount</b> (everyone saves together).</span></p>
               <div class="field-block full-field"><label for="eventCommunity">Community <span class="req-now">(needed to save)</span></label><select id="eventCommunity" name="community_id" required><option value="">Choose one of your communities</option></select></div>
               <div class="field-block"><label for="eventName">Event name <span class="req-now">(needed to save)</span></label><input id="eventName" name="name" required maxlength="100" placeholder="e.g. Monthly coding meetup" /></div>
               <div class="field-block"><label for="eventVenue">Venue *</label><input id="eventVenue" name="venue" required maxlength="150" placeholder="Where will it happen?" /></div>
